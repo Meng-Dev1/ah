@@ -3878,6 +3878,7 @@ function Menghub:Window(GuiConfig)
                 KeybindConfig.Default = KeybindConfig.Default or Enum.KeyCode.None
                 KeybindConfig.Callback = KeybindConfig.Callback or function() end
                 KeybindConfig.Premium = KeybindConfig.Premium or false
+                KeybindConfig.ShowInList = KeybindConfig.ShowInList ~= false -- default true, bisa di-false kalau khusus UI ToggleKey
 
                 local configKey = "Keybind_" .. KeybindConfig.Title
                 if ConfigData[configKey] ~= nil then
@@ -3929,7 +3930,16 @@ function Menghub:Window(GuiConfig)
                 BtnCorner.CornerRadius = UDim.new(0, 4)
                 BtnCorner.Parent = KeybindBtn
 
+                -- Sync awal ConfigData & daftar ke UI Keybind List
+                ConfigData[configKey] = KeybindConfig.Default.Name
+                if KeybindConfig.ShowInList and RegisterKeybindEntry then
+                    RegisterKeybindEntry(configKey, KeybindConfig.Title, function()
+                        return ConfigData[configKey] or "None"
+                    end)
+                end
+
                 local Binding = false
+                local JustBound = false
 
                 KeybindBtn.MouseButton1Click:Connect(function()
                     if isMobile then return end
@@ -3940,10 +3950,17 @@ function Menghub:Window(GuiConfig)
                     KeybindBtn.TextColor3 = GuiConfig.Color
                 end)
 
-                UserInputService.InputBegan:Connect(function(input, gpe)
-                    -- Hapus/abaikan filter gpe saat sedang proses Binding biar Esc tetap terbaca
+                local inputConn
+                inputConn = UserInputService.InputBegan:Connect(function(input, gpe)
+                    if not Menghubb or not Menghubb.Parent then
+                        if inputConn then
+                            inputConn:Disconnect()
+                            inputConn = nil
+                        end
+                        return
+                    end
+
                     if Binding then
-                        -- Jika pencet Escape, set keybind jadi None
                         if input.KeyCode == Enum.KeyCode.Escape then
                             Binding = false
                             KeybindConfig.Default = Enum.KeyCode.None
@@ -3951,27 +3968,36 @@ function Menghub:Window(GuiConfig)
                             KeybindBtn.Text = "None"
                             KeybindBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
                             ConfigData[configKey] = "None"
-                            KeybindConfig.Callback(Enum.KeyCode.None)
+                            if KeybindConfig.ShowInList and UpdateKeybindEntry then
+                                UpdateKeybindEntry(configKey, "None")
+                            end
                             return
                         end
 
-                        -- Jika input keyboard biasa selain Escape
                         if input.UserInputType == Enum.UserInputType.Keyboard then
                             Binding = false
+                            JustBound = true
                             KeybindConfig.Default = input.KeyCode
                             KeybindFunc.Value = input.KeyCode
                             KeybindBtn.Text = input.KeyCode.Name
                             KeybindBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
                             ConfigData[configKey] = input.KeyCode.Name
-                            KeybindConfig.Callback(input.KeyCode)
+
+                            if KeybindConfig.ShowInList and UpdateKeybindEntry then
+                                UpdateKeybindEntry(configKey, input.KeyCode.Name)
+                            end
+
+                            task.delay(0.15, function()
+                                JustBound = false
+                            end)
                         end
-                    elseif not gpe and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == KeybindFunc.Value and KeybindFunc.Value ~= Enum.KeyCode.None then
+                    elseif not gpe and not JustBound and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == KeybindFunc.Value and KeybindFunc.Value ~= Enum.KeyCode.None then
                         if KeybindConfig.Premium and not CheckIsPremium() then return end
                         KeybindConfig.Callback(KeybindFunc.Value)
                     end
                 end)
 
-                function KeybindFunc:Set(key)
+                function KeybindFunc:Set(key, triggerCallback)
                     if type(key) == "string" then
                         key = Enum.KeyCode[key] or Enum.KeyCode.None
                     end
@@ -3979,13 +4005,18 @@ function Menghub:Window(GuiConfig)
                     KeybindFunc.Value = key
                     KeybindBtn.Text = key.Name
                     ConfigData[configKey] = key.Name
-                    
-                    -- Tambahkan baris ini agar Callback (SetToggleKey) ikut ter-trigger saat LoadConfig!
-                    KeybindConfig.Callback(key)
+
+                    if KeybindConfig.ShowInList and UpdateKeybindEntry then
+                        UpdateKeybindEntry(configKey, key.Name)
+                    end
+
+                    if triggerCallback then
+                        KeybindConfig.Callback(key)
+                    end
                 end
 
                 Elements[configKey] = {
-                    Set = function(self, val) KeybindFunc:Set(val) end,
+                    Set = function(self, val) KeybindFunc:Set(val, false) end,
                     Type = "Keybind",
                     Premium = KeybindConfig.Premium
                 }
