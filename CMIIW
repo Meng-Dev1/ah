@@ -1340,11 +1340,12 @@ function Menghub:Window(GuiConfig)
                         if sectionAdd then
                             for _, item in pairs(sectionAdd:GetChildren()) do
                                 if (item:IsA("Frame") or item:IsA("TextButton")) and item.Name ~= "SubSection" and item.Name ~= "Divider" then
-                                    local titleObj = item:FindFirstChild("ToggleTitle") or item:FindFirstChild("SliderTitle") 
-                                        or item:FindFirstChild("DropdownTitle") or item:FindFirstChild("InputTitle") or item:FindFirstChild("ParagraphTitle")
+                                    local searchRoot = item:FindFirstChild("HeaderRow") or item
+                                    local titleObj = searchRoot:FindFirstChild("ToggleTitle") or searchRoot:FindFirstChild("SliderTitle") 
+                                        or searchRoot:FindFirstChild("DropdownTitle") or searchRoot:FindFirstChild("InputTitle") or searchRoot:FindFirstChild("ParagraphTitle")
 
                                     if not titleObj then
-                                        for _, v in pairs(item:GetChildren()) do
+                                        for _, v in pairs(searchRoot:GetChildren()) do
                                             if v:IsA("TextLabel") and v.Text ~= "" then
                                                 titleObj = v
                                                 break
@@ -1461,8 +1462,9 @@ function Menghub:Window(GuiConfig)
                                             end
 
                                             section.Size = UDim2.new(1, 0, 0, 32 + contentH)
-                                            if sectionAdd then sectionAdd.Size = UDim2.new(1, 0, 0, contentH) end
+                                            sectionAdd.Size = UDim2.new(1, 0, 0, contentH)
 
+                                            section:SetAttribute("ForceOpen", true)
                                             Dropdown:Destroy()
                                             SearchInput.Text = ""
                                             task.wait(0.1)
@@ -2584,6 +2586,17 @@ function Menghub:Window(GuiConfig)
                 DoOpen()
             end
 
+            Section:GetAttributeChangedSignal("ForceOpen"):Connect(function()
+                if Section:GetAttribute("ForceOpen") == true then
+                    Section:SetAttribute("ForceOpen", false)
+                    if not OpenSection then
+                        DoOpen()
+                    else
+                        UpdateSizeSection()
+                    end
+                end
+            end)
+
             SectionButton.Activated:Connect(function()
                 if isAnimating then return end
                 isAnimating = true
@@ -3178,7 +3191,6 @@ function Menghub:Window(GuiConfig)
                 UICorner20.CornerRadius = UDim.new(0, 4)
                 UICorner20.Parent = Toggle
 
-                -- HeaderRow menampung baris utama toggle (supaya sub-menu bisa turun di bawahnya)
                 HeaderRow.Name = "HeaderRow"
                 HeaderRow.BackgroundTransparency = 1
                 HeaderRow.Size = UDim2.new(1, 0, 0, 36)
@@ -3186,8 +3198,8 @@ function Menghub:Window(GuiConfig)
                 HeaderRow.Parent = Toggle
 
                 RightSide.Name = "RightSide"
-                RightSide.Size = UDim2.new(0, 180, 1, 0)
-                RightSide.Position = UDim2.new(1, -12, 0, 0)
+                RightSide.Size = UDim2.new(0, 210, 1, 0)
+                RightSide.Position = UDim2.new(1, -10, 0, 0)
                 RightSide.AnchorPoint = Vector2.new(1, 0)
                 RightSide.BackgroundTransparency = 1
                 RightSide.ZIndex = 10
@@ -3197,9 +3209,9 @@ function Menghub:Window(GuiConfig)
                 UIListRight.FillDirection = Enum.FillDirection.Horizontal
                 UIListRight.HorizontalAlignment = Enum.HorizontalAlignment.Right
                 UIListRight.VerticalAlignment = Enum.VerticalAlignment.Center
-                UIListRight.Padding = UDim.new(0, 6)
+                UIListRight.Padding = UDim.new(0, isMobile and 8 or 6)
 
-                --// SUB-MENU CONTAINER & GEAR/ARROW BUTTON
+                --// SUB-MENU CONTAINER
                 local SubContainer = Instance.new("Frame")
                 SubContainer.Name = "SubContainer"
                 SubContainer.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
@@ -3241,7 +3253,7 @@ function Menghub:Window(GuiConfig)
                         end
                     end
                     if h > 0 then
-                        h = h - 4 + 12 -- dikurangi padding terakhir + top/bottom padding
+                        h = h - 4 + 12
                     end
                     return h
                 end
@@ -3257,7 +3269,7 @@ function Menghub:Window(GuiConfig)
                     if animate then
                         if isSubOpen then SubContainer.Visible = true end
 
-                        local info = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        local info = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                         activeSubTween = TweenService:Create(SubContainer, info, {
                             Size = UDim2.new(1, -16, 0, subH)
                         })
@@ -3265,7 +3277,6 @@ function Menghub:Window(GuiConfig)
                             Size = UDim2.new(1, 0, 0, totalH)
                         })
 
-                        -- Update ukuran section secara real-time saat Toggle berubah ukuran (tidak nunggu delay)
                         local sizeConn
                         sizeConn = Toggle:GetPropertyChangedSignal("Size"):Connect(function()
                             if UpdateSizeSection then UpdateSizeSection() end
@@ -3287,57 +3298,75 @@ function Menghub:Window(GuiConfig)
                     end
                 end
 
+                --// SUB-MENU BUTTON (Clean Pill + Wide Touch Hitbox, Anti Salah Pencet)
                 if ToggleConfig.HasSubMenu then
+                    local btnW = isMobile and 34 or 28
+                    local btnH = isMobile and 26 or 22
+
                     local SubMenuBtn = Instance.new("TextButton")
                     SubMenuBtn.Name = "SubMenuBtn"
                     SubMenuBtn.Text = ""
                     SubMenuBtn.AutoButtonColor = false
-                    SubMenuBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
-                    SubMenuBtn.BackgroundTransparency = 0.2
-                    SubMenuBtn.Size = UDim2.new(0, 22, 0, 20)
+                    SubMenuBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    SubMenuBtn.BackgroundTransparency = 0.94
+                    SubMenuBtn.BorderSizePixel = 0
+                    SubMenuBtn.Size = UDim2.new(0, btnW, 0, btnH)
                     SubMenuBtn.LayoutOrder = 0
                     SubMenuBtn.ZIndex = 25
                     SubMenuBtn.Parent = RightSide
-                    Instance.new("UICorner", SubMenuBtn).CornerRadius = UDim.new(0, 4)
-
-                    local SubBtnStroke = Instance.new("UIStroke")
-                    SubBtnStroke.Color = Color3.fromRGB(60, 60, 72)
-                    SubBtnStroke.Thickness = 1
-                    SubBtnStroke.Transparency = 0.5
-                    SubBtnStroke.Parent = SubMenuBtn
+                    Instance.new("UICorner", SubMenuBtn).CornerRadius = UDim.new(1, 0) -- Pill bulat bersih menyatu
 
                     local SubIcon = Instance.new("ImageLabel")
                     SubIcon.Name = "SubIcon"
                     SubIcon.BackgroundTransparency = 1
                     SubIcon.AnchorPoint = Vector2.new(0.5, 0.5)
                     SubIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
-                    SubIcon.Size = UDim2.new(0, 14, 0, 14)
-                    SubIcon.Image = "rbxassetid://16851841101" -- panah bawah/kanan konsisten sama section
-                    SubIcon.ImageColor3 = Color3.fromRGB(190, 190, 205)
+                    SubIcon.Size = UDim2.new(0, isMobile and 16 or 14, 0, isMobile and 16 or 14)
+                    SubIcon.Image = "rbxassetid://16851841101"
+                    SubIcon.ImageColor3 = Color3.fromRGB(185, 185, 200)
                     SubIcon.Rotation = -90
                     SubIcon.ZIndex = 26
                     SubIcon.Parent = SubMenuBtn
 
+                    -- Pemisah vertikal tipis biar jelas terpisah dari switch toggle
+                    local SubSep = Instance.new("Frame")
+                    SubSep.Name = "SubSep"
+                    SubSep.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    SubSep.BackgroundTransparency = 0.88
+                    SubSep.BorderSizePixel = 0
+                    SubSep.Size = UDim2.new(0, 1, 0, 14)
+                    SubSep.LayoutOrder = 0
+                    SubSep.ZIndex = 25
+                    SubSep.Parent = RightSide
+
                     SubMenuBtn.MouseEnter:Connect(function()
-                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.12), { BackgroundColor3 = Color3.fromRGB(45, 45, 56) }):Play()
+                        if isSubOpen then return end
+                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.12), { BackgroundTransparency = 0.88 }):Play()
                         TweenService:Create(SubIcon, TweenInfo.new(0.12), { ImageColor3 = Color3.fromRGB(255, 255, 255) }):Play()
                     end)
                     SubMenuBtn.MouseLeave:Connect(function()
-                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.12), { BackgroundColor3 = Color3.fromRGB(34, 34, 42) }):Play()
-                        if not isSubOpen then
-                            TweenService:Create(SubIcon, TweenInfo.new(0.12), { ImageColor3 = Color3.fromRGB(190, 190, 205) }):Play()
-                        end
+                        if isSubOpen then return end
+                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.12), { BackgroundTransparency = 0.94 }):Play()
+                        TweenService:Create(SubIcon, TweenInfo.new(0.12), { ImageColor3 = Color3.fromRGB(185, 185, 200) }):Play()
                     end)
 
-                    SubMenuBtn.MouseButton1Click:Connect(function()
+                    SubMenuBtn.Activated:Connect(function()
                         if ToggleConfig.Premium and not CheckIsPremium() then return end
                         isSubOpen = not isSubOpen
-                        TweenService:Create(SubIcon, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+
+                        -- Pastikan Section induk dalam keadaan terbuka
+                        local parentSection = Toggle.Parent and Toggle.Parent.Parent
+                        if parentSection and parentSection.Name == "Section" then
+                            parentSection:SetAttribute("ForceOpen", true)
+                        end
+
+                        TweenService:Create(SubIcon, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
                             Rotation = isSubOpen and 0 or -90,
-                            ImageColor3 = isSubOpen and GuiConfig.Color or Color3.fromRGB(190, 190, 205)
+                            ImageColor3 = isSubOpen and GuiConfig.Color or Color3.fromRGB(185, 185, 200)
                         }):Play()
-                        TweenService:Create(SubBtnStroke, TweenInfo.new(0.14), {
-                            Color = isSubOpen and GuiConfig.Color or Color3.fromRGB(60, 60, 72)
+                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.16), {
+                            BackgroundColor3 = isSubOpen and GuiConfig.Color or Color3.fromRGB(255, 255, 255),
+                            BackgroundTransparency = isSubOpen and 0.82 or 0.94
                         }):Play()
                         RefreshToggleLayout(true)
                     end)
@@ -3810,7 +3839,8 @@ function Menghub:Window(GuiConfig)
                 Instance.new("UICorner", ToggleCircle).CornerRadius = UDim.new(1, 0)
 
                 --// TEXT LABELS
-                local titleReserve = ToggleConfig.HasSubMenu and -185 or -160
+                local titleReserve = ToggleConfig.HasSubMenu and -195 or -160
+                ToggleTitle.Name = "ToggleTitle"
                 ToggleTitle.Font = Enum.Font.GothamBold
                 ToggleTitle.Text = ToggleConfig.Title
                 ToggleTitle.TextSize = 13
@@ -3823,6 +3853,7 @@ function Menghub:Window(GuiConfig)
                 ToggleTitle.Parent = HeaderRow
                 ToggleTitle.RichText = true
 
+                ToggleContent.Name = "ToggleContent"
                 ToggleContent.Font = Enum.Font.GothamBold
                 ToggleContent.TextColor3 = Color3.fromRGB(255, 255, 255)
                 ToggleContent.TextSize = 12
@@ -3849,21 +3880,34 @@ function Menghub:Window(GuiConfig)
                 ToggleContent:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateHeight)
                 UpdateHeight()
 
-                --// MAIN BUTTON OVERLAY (hanya di HeaderRow agar klik di dalam SubContainer tidak ikut mematikan Toggle utama)
+                --// MAIN BUTTON OVERLAY (berhenti sebelum RightSide agar area SubMenu & Toggle tidak tabrakan)
+                local rightReserve = ToggleConfig.HasSubMenu and (isMobile and 92 or 84) or 56
                 ToggleButton.BackgroundTransparency = 1
-                ToggleButton.Size = UDim2.new(1, 0, 1, 0)
+                ToggleButton.Size = UDim2.new(1, -rightReserve, 1, 0)
                 ToggleButton.ZIndex = 5
                 ToggleButton.Text = ""
                 ToggleButton.Parent = HeaderRow
 
-                ToggleButton.Activated:Connect(function()
+                -- Tombol khusus klik langsung di switch toggle (biar area antara SubMenuBtn dan Switch tidak salah pencet)
+                local SwitchClickBtn = Instance.new("TextButton")
+                SwitchClickBtn.Name = "SwitchClickBtn"
+                SwitchClickBtn.BackgroundTransparency = 1
+                SwitchClickBtn.Size = UDim2.new(1, 0, 1, 0)
+                SwitchClickBtn.Text = ""
+                SwitchClickBtn.ZIndex = 30
+                SwitchClickBtn.Parent = FeatureFrame2
+
+                local function HandleMainToggle()
                     if ToggleConfig.Premium and not CheckIsPremium() then
                         return
                     end
                     if not isListening then
                         ToggleFunc:Set(not ToggleFunc.Value)
                     end
-                end)
+                end
+
+                ToggleButton.Activated:Connect(HandleMainToggle)
+                SwitchClickBtn.Activated:Connect(HandleMainToggle)
 
                 if ToggleConfig.Premium and not CheckIsPremium() then
                     AttachPremiumLock(ToggleButton, true, HeaderRow)
@@ -3880,7 +3924,7 @@ function Menghub:Window(GuiConfig)
                     end
                 end
 
-                --// SUB-MENU BUILDERS (Bisa tambah Button, Slider, Toggle, Input, Dropdown, Keybind bebas di dalamnya!)
+                --// SUB-MENU BUILDERS
                 if ToggleConfig.HasSubMenu then
                     local SubItems = {}
                     local SubOrder = 0
