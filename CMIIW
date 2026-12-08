@@ -730,7 +730,14 @@ function Menghub:MakeNotify(NotifyConfig)
     return NotifyFunction
 end
 
+local SuppressNotif = true
+task.delay(1.5, function()
+    SuppressNotif = false
+end)
+
 function notif(msg, delay)
+    if SuppressNotif then return end
+    
     return Menghub:MakeNotify({
         Title = msg or "Meng Hub",
         Delay = delay or 3
