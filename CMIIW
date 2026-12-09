@@ -4232,6 +4232,14 @@ function Menghub:Window(GuiConfig)
 
                         function iFunc:Set(val)
                             val = tostring(val or "")
+                            if val == "" then
+                                iFunc.Value = ""
+                                ConfigData[subKey] = ""
+                                TextBox.Text = ""
+                                pcall(cfg.Callback, "")
+                                return
+                            end
+
                             if cfg.Numeric then
                                 val = val:gsub(",", ".")
                                 local num = tonumber(val)
