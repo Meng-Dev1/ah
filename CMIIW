@@ -4160,6 +4160,110 @@ function Menghub:Window(GuiConfig)
                         return Btn
                     end
 
+                    function SubItems:AddInput(cfg)
+                        cfg = cfg or {}
+                        cfg.Title = cfg.Title or "Input"
+                        cfg.Default = cfg.Default or ""
+                        cfg.Placeholder = cfg.Placeholder or "Type here..."
+                        cfg.ClearTextOnFocus = cfg.ClearTextOnFocus or false
+                        cfg.Numeric = cfg.Numeric or false
+                        cfg.Callback = cfg.Callback or function() end
+
+                        local subKey = "SubInput_" .. ToggleConfig.Title .. "_" .. cfg.Title
+                        if ConfigData[subKey] ~= nil then
+                            cfg.Default = ConfigData[subKey]
+                        end
+
+                        local iFunc = { Value = cfg.Default, Default = cfg.Default, Type = "Input" }
+
+                        local Box = Instance.new("Frame")
+                        Box.Name = "SubInput_" .. cfg.Title
+                        Box.Size = UDim2.new(1, 0, 0, 32)
+                        Box.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+                        Box.BorderSizePixel = 0
+                        Box.ZIndex = 8
+                        Instance.new("UICorner", Box).CornerRadius = UDim.new(0, 5)
+
+                        local TitleLbl = Instance.new("TextLabel")
+                        TitleLbl.BackgroundTransparency = 1
+                        TitleLbl.Position = UDim2.new(0, 10, 0, 0)
+                        TitleLbl.Size = UDim2.new(0.48, -10, 1, 0)
+                        TitleLbl.Font = Enum.Font.GothamBold
+                        TitleLbl.Text = cfg.Title
+                        TitleLbl.TextColor3 = Color3.fromRGB(220, 220, 230)
+                        TitleLbl.TextSize = 12
+                        TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+                        TitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                        TitleLbl.ZIndex = 9
+                        TitleLbl.Parent = Box
+
+                        local InputFrame = Instance.new("Frame")
+                        InputFrame.AnchorPoint = Vector2.new(1, 0.5)
+                        InputFrame.Position = UDim2.new(1, -8, 0.5, 0)
+                        InputFrame.Size = UDim2.new(0.52, -4, 0, 22)
+                        InputFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+                        InputFrame.BorderSizePixel = 0
+                        InputFrame.ZIndex = 9
+                        InputFrame.Parent = Box
+                        Instance.new("UICorner", InputFrame).CornerRadius = UDim.new(0, 4)
+
+                        local InputStroke = Instance.new("UIStroke")
+                        InputStroke.Color = Color3.fromRGB(55, 55, 68)
+                        InputStroke.Thickness = 1
+                        InputStroke.Transparency = 0.4
+                        InputStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        InputStroke.Parent = InputFrame
+
+                        local TextBox = Instance.new("TextBox")
+                        TextBox.BackgroundTransparency = 1
+                        TextBox.Position = UDim2.new(0, 6, 0, 0)
+                        TextBox.Size = UDim2.new(1, -12, 1, 0)
+                        TextBox.Font = Enum.Font.GothamBold
+                        TextBox.Text = tostring(cfg.Default)
+                        TextBox.PlaceholderText = tostring(cfg.Placeholder)
+                        TextBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 130)
+                        TextBox.TextColor3 = Color3.fromRGB(235, 235, 245)
+                        TextBox.TextSize = 11
+                        TextBox.TextXAlignment = Enum.TextXAlignment.Left
+                        TextBox.TextTruncate = Enum.TextTruncate.AtEnd
+                        TextBox.ClearTextOnFocus = cfg.ClearTextOnFocus
+                        TextBox.ZIndex = 10
+                        TextBox.Parent = InputFrame
+
+                        function iFunc:Set(val)
+                            val = tostring(val or "")
+                            if cfg.Numeric then
+                                val = val:gsub(",", ".")
+                                local num = tonumber(val)
+                                val = num and tostring(num) or tostring(iFunc.Value)
+                            end
+                            iFunc.Value = val
+                            ConfigData[subKey] = val
+                            TextBox.Text = val
+                            pcall(cfg.Callback, val)
+                        end
+
+                        TextBox.Focused:Connect(function()
+                            TweenService:Create(InputStroke, TweenInfo.new(0.12), {
+                                Color = GuiConfig.Color,
+                                Transparency = 0
+                            }):Play()
+                        end)
+
+                        TextBox.FocusLost:Connect(function()
+                            TweenService:Create(InputStroke, TweenInfo.new(0.12), {
+                                Color = Color3.fromRGB(55, 55, 68),
+                                Transparency = 0.4
+                            }):Play()
+                            iFunc:Set(TextBox.Text)
+                        end)
+
+                        iFunc:Set(cfg.Default)
+                        Elements[subKey] = iFunc
+                        BindSubChild(Box)
+                        return iFunc
+                    end
+                    
                     function SubItems:AddSlider(cfg)
                         cfg = cfg or {}
                         cfg.Title = cfg.Title or "Slider"
@@ -4176,7 +4280,7 @@ function Menghub:Window(GuiConfig)
 
                         local Box = Instance.new("Frame")
                         Box.Name = "SubSlider_" .. cfg.Title
-                        Box.Size = UDim2.new(1, 0, 0, 44)
+                        Box.Size = UDim2.new(1, 0, 0, 46)
                         Box.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
                         Box.BorderSizePixel = 0
                         Box.ZIndex = 8
@@ -4184,8 +4288,8 @@ function Menghub:Window(GuiConfig)
 
                         local TitleLbl = Instance.new("TextLabel")
                         TitleLbl.BackgroundTransparency = 1
-                        TitleLbl.Position = UDim2.new(0, 10, 0, 5)
-                        TitleLbl.Size = UDim2.new(1, -60, 0, 14)
+                        TitleLbl.Position = UDim2.new(0, 10, 0, 6)
+                        TitleLbl.Size = UDim2.new(1, -72, 0, 16)
                         TitleLbl.Font = Enum.Font.GothamBold
                         TitleLbl.Text = cfg.Title
                         TitleLbl.TextColor3 = Color3.fromRGB(220, 220, 230)
@@ -4194,23 +4298,43 @@ function Menghub:Window(GuiConfig)
                         TitleLbl.ZIndex = 9
                         TitleLbl.Parent = Box
 
-                        local ValLbl = Instance.new("TextLabel")
-                        ValLbl.BackgroundTransparency = 1
-                        ValLbl.AnchorPoint = Vector2.new(1, 0)
-                        ValLbl.Position = UDim2.new(1, -10, 0, 5)
-                        ValLbl.Size = UDim2.new(0, 45, 0, 14)
-                        ValLbl.Font = Enum.Font.GothamBold
-                        ValLbl.Text = tostring(cfg.Default)
-                        ValLbl.TextColor3 = GuiConfig.Color
-                        ValLbl.TextSize = 11
-                        ValLbl.TextXAlignment = Enum.TextXAlignment.Right
-                        ValLbl.ZIndex = 9
-                        ValLbl.Parent = Box
+                        --// Kotak Input Angka (bisa diklik & diketik langsung)
+                        local ValFrame = Instance.new("Frame")
+                        ValFrame.AnchorPoint = Vector2.new(1, 0)
+                        ValFrame.Position = UDim2.new(1, -10, 0, 4)
+                        ValFrame.Size = UDim2.new(0, 52, 0, 20)
+                        ValFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+                        ValFrame.BorderSizePixel = 0
+                        ValFrame.ZIndex = 9
+                        ValFrame.Parent = Box
+                        Instance.new("UICorner", ValFrame).CornerRadius = UDim.new(0, 4)
+
+                        local ValStroke = Instance.new("UIStroke")
+                        ValStroke.Color = Color3.fromRGB(55, 55, 68)
+                        ValStroke.Thickness = 1
+                        ValStroke.Transparency = 0.4
+                        ValStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        ValStroke.Parent = ValFrame
+
+                        local ValBox = Instance.new("TextBox")
+                        ValBox.BackgroundTransparency = 1
+                        ValBox.Size = UDim2.new(1, -6, 1, 0)
+                        ValBox.Position = UDim2.new(0, 3, 0, 0)
+                        ValBox.Font = Enum.Font.GothamBold
+                        ValBox.Text = tostring(cfg.Default)
+                        ValBox.TextColor3 = GuiConfig.Color
+                        ValBox.PlaceholderText = tostring(cfg.Default)
+                        ValBox.PlaceholderColor3 = Color3.fromRGB(110, 110, 125)
+                        ValBox.TextSize = 11
+                        ValBox.TextXAlignment = Enum.TextXAlignment.Center
+                        ValBox.ClearTextOnFocus = true
+                        ValBox.ZIndex = 10
+                        ValBox.Parent = ValFrame
 
                         local Track = Instance.new("Frame")
                         Track.BackgroundColor3 = Color3.fromRGB(48, 48, 60)
                         Track.BorderSizePixel = 0
-                        Track.Position = UDim2.new(0, 10, 1, -13)
+                        Track.Position = UDim2.new(0, 10, 1, -12)
                         Track.Size = UDim2.new(1, -20, 0, 4)
                         Track.ZIndex = 9
                         Track.Parent = Box
@@ -4255,12 +4379,35 @@ function Menghub:Window(GuiConfig)
                             end
                             sFunc.Value = val
                             ConfigData[subKey] = val
-                            ValLbl.Text = tostring(val)
+                            ValBox.Text = tostring(val)
                             local ratio = (cfg.Max ~= cfg.Min) and ((val - cfg.Min) / (cfg.Max - cfg.Min)) or 0
                             Fill.Size = UDim2.new(ratio, 0, 1, 0)
                             Knob.Position = UDim2.new(ratio, 0, 0.5, 0)
                             pcall(cfg.Callback, val)
                         end
+
+                        --// Highlight border kotak input saat diklik/diketik
+                        ValBox.Focused:Connect(function()
+                            TweenService:Create(ValStroke, TweenInfo.new(0.12), {
+                                Color = GuiConfig.Color,
+                                Transparency = 0
+                            }):Play()
+                        end)
+
+                        ValBox.FocusLost:Connect(function()
+                            TweenService:Create(ValStroke, TweenInfo.new(0.12), {
+                                Color = Color3.fromRGB(55, 55, 68),
+                                Transparency = 0.4
+                            }):Play()
+
+                            local cleanText = tostring(ValBox.Text):gsub(",", ".")
+                            local parsed = tonumber(cleanText)
+                            if parsed then
+                                sFunc:Set(parsed)
+                            else
+                                ValBox.Text = tostring(sFunc.Value)
+                            end
+                        end)
 
                         local drag = false
                         Hit.InputBegan:Connect(function(inp)
