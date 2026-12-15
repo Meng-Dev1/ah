@@ -1966,6 +1966,79 @@ function Menghub:Window(GuiConfig)
     end
     GuiFunc:ToggleUI()
 
+    --// CURSOR UNLOCKER + LINGKARAN DI UJUNG KURSOR
+    local RunService = game:GetService("RunService")
+
+    local CursorUnlocker = Instance.new("TextButton")
+    CursorUnlocker.Name = "CursorUnlocker"
+    CursorUnlocker.Text = ""
+    CursorUnlocker.BackgroundTransparency = 1
+    CursorUnlocker.Size = UDim2.new(0, 0, 0, 0)
+    CursorUnlocker.Modal = DropShadowHolder.Visible
+    CursorUnlocker.Parent = Menghubb
+
+    -- Lingkaran kecil di ujung panah kursor
+    local CursorRing = Instance.new("Frame")
+    CursorRing.Name = "CustomCursorRing"
+    CursorRing.Size = UDim2.new(0, 14, 0, 14)
+    CursorRing.AnchorPoint = Vector2.new(0.5, 0.5)
+    CursorRing.BackgroundColor3 = Color3.fromRGB(189, 162, 241)
+    CursorRing.BackgroundTransparency = 0.85
+    CursorRing.ZIndex = 99999
+    CursorRing.Visible = DropShadowHolder.Visible
+    CursorRing.Parent = Menghubb
+
+    local RingCorner = Instance.new("UICorner")
+    RingCorner.CornerRadius = UDim.new(1, 0)
+    RingCorner.Parent = CursorRing
+
+    local RingStroke = Instance.new("UIStroke")
+    RingStroke.Color = Color3.fromRGB(189, 162, 241)
+    RingStroke.Thickness = 1.5
+    RingStroke.Transparency = 0.1
+    RingStroke.Parent = CursorRing
+
+    local cursorConn
+    local function SyncCursorState()
+        local isOpen = DropShadowHolder and DropShadowHolder.Visible or false
+        CursorUnlocker.Modal = isOpen
+        CursorRing.Visible = isOpen
+
+        if isOpen then
+            -- Munculkan panah kursor asli + lepas kunci kamera
+            UserInputService.MouseIconEnabled = true
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+
+            if not cursorConn then
+                cursorConn = RunService.RenderStepped:Connect(function()
+                    if not DropShadowHolder or not DropShadowHolder.Visible then
+                        CursorRing.Visible = false
+                        return
+                    end
+                    -- Mouse.X & Mouse.Y pas persis di ujung kursor tanpa offset Topbar
+                    CursorRing.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
+                end)
+            end
+        else
+            -- Sembunyikan kursor & kunci balik ke tengah pas UI ditutup
+            UserInputService.MouseIconEnabled = false
+            UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+
+            if cursorConn then
+                cursorConn:Disconnect()
+                cursorConn = nil
+            end
+        end
+    end
+
+    DropShadowHolder:GetPropertyChangedSignal("Visible"):Connect(SyncCursorState)
+    Menghubb.Destroying:Connect(function()
+        if cursorConn then cursorConn:Disconnect() end
+        UserInputService.MouseIconEnabled = false
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+    end)
+    SyncCursorState()
+
     DropShadowHolder.Size = UDim2.new(0, 115 + TextLabel.TextBounds.X + 1 + TextLabel1.TextBounds.X, 0, 350)
     MakeDraggable(Top, DropShadowHolder)
 
