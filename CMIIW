@@ -1966,9 +1966,9 @@ function Menghub:Window(GuiConfig)
     end
     GuiFunc:ToggleUI()
 
-    --// CURSOR UNLOCKER + LINGKARAN DI UJUNG KURSOR (KHUSUS VIOLENCE DISTRICT)
-    if game.PlaceId == 93978595733734 then
-        local RunService = game:GetService("RunService")
+    --// CURSOR UNLOCKER + CLICK RIPPLE EFFECT (KHUSUS PC & VIOLENCE DISTRICT)
+    if game.PlaceId == 93978595733734 and UserInputService.MouseEnabled and not UserInputService.TouchEnabled then
+        local TweenService = game:GetService("TweenService")
         local LocalPlayer = game:GetService("Players").LocalPlayer
         local Mouse = LocalPlayer:GetMouse()
 
@@ -1985,60 +1985,64 @@ function Menghub:Window(GuiConfig)
         CursorUnlocker.Modal = DropShadowHolder.Visible
         CursorUnlocker.Parent = Menghubb
 
-        -- Lingkaran kecil di ujung panah kursor
-        local CursorRing = Instance.new("Frame")
-        CursorRing.Name = "CustomCursorRing"
-        CursorRing.Size = UDim2.new(0, 14, 0, 14)
-        CursorRing.AnchorPoint = Vector2.new(0.5, 0.5)
-        CursorRing.BackgroundColor3 = Color3.fromRGB(189, 162, 241)
-        CursorRing.BackgroundTransparency = 0.85
-        CursorRing.ZIndex = 99999
-        CursorRing.Visible = DropShadowHolder.Visible
-        CursorRing.Parent = Menghubb
+        local function SpawnClickRipple(x, y)
+            local Ripple = Instance.new("Frame")
+            Ripple.Name = "ClickRipple"
+            Ripple.AnchorPoint = Vector2.new(0.5, 0.5)
+            Ripple.Position = UDim2.fromOffset(x, y)
+            Ripple.Size = UDim2.fromOffset(4, 4)
+            Ripple.BackgroundColor3 = Color3.fromRGB(189, 162, 241)
+            Ripple.BackgroundTransparency = 0.65
+            Ripple.BorderSizePixel = 0
+            Ripple.ZIndex = 99999
+            Ripple.Parent = Menghubb
 
-        local RingCorner = Instance.new("UICorner")
-        RingCorner.CornerRadius = UDim.new(1, 0)
-        RingCorner.Parent = CursorRing
+            local Corner = Instance.new("UICorner")
+            Corner.CornerRadius = UDim.new(1, 0)
+            Corner.Parent = Ripple
 
-        local RingStroke = Instance.new("UIStroke")
-        RingStroke.Color = Color3.fromRGB(189, 162, 241)
-        RingStroke.Thickness = 1.5
-        RingStroke.Transparency = 0.1
-        RingStroke.Parent = CursorRing
+            local Stroke = Instance.new("UIStroke")
+            Stroke.Color = Color3.fromRGB(189, 162, 241)
+            Stroke.Thickness = 1.4
+            Stroke.Transparency = 0.15
+            Stroke.Parent = Ripple
 
-        local cursorConn
+            local tweenInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+            local sizeTween = TweenService:Create(Ripple, tweenInfo, {
+                Size = UDim2.fromOffset(30, 30),
+                BackgroundTransparency = 1
+            })
+            local strokeTween = TweenService:Create(Stroke, tweenInfo, {
+                Transparency = 1
+            })
+
+            sizeTween:Play()
+            strokeTween:Play()
+            sizeTween.Completed:Connect(function()
+                if Ripple then Ripple:Destroy() end
+            end)
+        end
+
+        local clickConn = UserInputService.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                if DropShadowHolder and DropShadowHolder.Visible then
+                    SpawnClickRipple(Mouse.X, Mouse.Y)
+                end
+            end
+        end)
+
         local function SyncCursorState()
             local isOpen = DropShadowHolder and DropShadowHolder.Visible or false
             CursorUnlocker.Modal = isOpen
-            CursorRing.Visible = isOpen
 
             if isOpen then
-                -- UI kebuka: munculkan kursor + lingkaran ungu & lepas kunci kamera
                 UserInputService.MouseIconEnabled = true
                 UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-
-                if not cursorConn then
-                    cursorConn = RunService.RenderStepped:Connect(function()
-                        if not DropShadowHolder or not DropShadowHolder.Visible then
-                            CursorRing.Visible = false
-                            return
-                        end
-                        CursorRing.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
-                    end)
-                end
             else
-                -- UI ditutup: matikan loop ring
-                if cursorConn then
-                    cursorConn:Disconnect()
-                    cursorConn = nil
-                end
-
                 if IsInLobby() then
-                    -- Masih di lobby (Spectator): biarkan kursor normal tetap terlihat
                     UserInputService.MouseIconEnabled = true
                     UserInputService.MouseBehavior = Enum.MouseBehavior.Default
                 else
-                    -- Sudah di dalam match (Survivor/Killer): sembunyikan kursor & lock tengah
                     UserInputService.MouseIconEnabled = false
                     UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
                 end
@@ -2048,7 +2052,7 @@ function Menghub:Window(GuiConfig)
         DropShadowHolder:GetPropertyChangedSignal("Visible"):Connect(SyncCursorState)
         LocalPlayer:GetPropertyChangedSignal("Team"):Connect(SyncCursorState)
         Menghubb.Destroying:Connect(function()
-            if cursorConn then cursorConn:Disconnect() end
+            if clickConn then clickConn:Disconnect() end
             if IsInLobby() then
                 UserInputService.MouseIconEnabled = true
                 UserInputService.MouseBehavior = Enum.MouseBehavior.Default
