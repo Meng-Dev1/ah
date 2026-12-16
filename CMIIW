@@ -1966,24 +1966,59 @@ function Menghub:Window(GuiConfig)
     end
     GuiFunc:ToggleUI()
 
-    --// CURSOR UNLOCKER + CLICK RIPPLE EFFECT (KHUSUS PC & VIOLENCE DISTRICT)
+    --// CURSOR UNLOCKER + BAWAAN + CLICK RIPPLE EFFECT (KHUSUS PC & VIOLENCE DISTRICT)
     if game.PlaceId == 93978595733734 and UserInputService.MouseEnabled and not UserInputService.TouchEnabled then
         local TweenService = game:GetService("TweenService")
+        local RunService = game:GetService("RunService")
+        local CoreGui = game:GetService("CoreGui")
         local LocalPlayer = game:GetService("Players").LocalPlayer
         local Mouse = LocalPlayer:GetMouse()
+
+        local BIND_NAME = "MengHub_DefaultCursorGuard"
 
         local function IsInLobby()
             local team = LocalPlayer.Team
             return (team == nil) or (team.Name == "Spectator")
         end
 
+        local function GetRippleParent()
+            local ok, parent = pcall(function()
+                if Menghubb and Menghubb.Parent == CoreGui then
+                    return CoreGui
+                end
+                return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
+            end)
+            return (ok and parent) or LocalPlayer:WaitForChild("PlayerGui")
+        end
+
+        local RippleGui = Instance.new("ScreenGui")
+        RippleGui.Name = "MengHub_RippleOverlay"
+        RippleGui.ResetOnSpawn = false
+        RippleGui.IgnoreGuiInset = true
+        RippleGui.DisplayOrder = (Menghubb and Menghubb:IsA("ScreenGui") and (Menghubb.DisplayOrder + 50)) or 1000000
+        RippleGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        RippleGui.Parent = GetRippleParent()
+
         local CursorUnlocker = Instance.new("TextButton")
         CursorUnlocker.Name = "CursorUnlocker"
         CursorUnlocker.Text = ""
         CursorUnlocker.BackgroundTransparency = 1
         CursorUnlocker.Size = UDim2.new(0, 0, 0, 0)
-        CursorUnlocker.Modal = DropShadowHolder.Visible
+        CursorUnlocker.Modal = DropShadowHolder and DropShadowHolder.Visible or false
         CursorUnlocker.Parent = Menghubb
+
+        local function EnforceOpenCursor()
+            CursorUnlocker.Modal = true
+            if Mouse.Icon ~= "" then
+                Mouse.Icon = ""
+            end
+            if not UserInputService.MouseIconEnabled then
+                UserInputService.MouseIconEnabled = true
+            end
+            if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            end
+        end
 
         local function SpawnClickRipple(x, y)
             local Ripple = Instance.new("Frame")
@@ -1994,8 +2029,8 @@ function Menghub:Window(GuiConfig)
             Ripple.BackgroundColor3 = Color3.fromRGB(189, 162, 241)
             Ripple.BackgroundTransparency = 0.65
             Ripple.BorderSizePixel = 0
-            Ripple.ZIndex = 99999
-            Ripple.Parent = Menghubb
+            Ripple.ZIndex = 2147483646
+            Ripple.Parent = RippleGui
 
             local Corner = Instance.new("UICorner")
             Corner.CornerRadius = UDim.new(1, 0)
@@ -2023,21 +2058,12 @@ function Menghub:Window(GuiConfig)
             end)
         end
 
-        local clickConn = UserInputService.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                if DropShadowHolder and DropShadowHolder.Visible then
-                    SpawnClickRipple(Mouse.X, Mouse.Y)
-                end
-            end
-        end)
-
         local function SyncCursorState()
             local isOpen = DropShadowHolder and DropShadowHolder.Visible or false
             CursorUnlocker.Modal = isOpen
 
             if isOpen then
-                UserInputService.MouseIconEnabled = true
-                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                EnforceOpenCursor()
             else
                 if IsInLobby() then
                     UserInputService.MouseIconEnabled = true
@@ -2049,10 +2075,36 @@ function Menghub:Window(GuiConfig)
             end
         end
 
-        DropShadowHolder:GetPropertyChangedSignal("Visible"):Connect(SyncCursorState)
-        LocalPlayer:GetPropertyChangedSignal("Team"):Connect(SyncCursorState)
+        pcall(function()
+            RunService:UnbindFromRenderStep(BIND_NAME)
+        end)
+
+        RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Last.Value + 1, function()
+            if DropShadowHolder and DropShadowHolder.Visible then
+                EnforceOpenCursor()
+            end
+        end)
+
+        local clickConn = UserInputService.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                if DropShadowHolder and DropShadowHolder.Visible then
+                    local loc = UserInputService:GetMouseLocation()
+                    SpawnClickRipple(loc.X, loc.Y)
+                end
+            end
+        end)
+
+        local visConn = DropShadowHolder:GetPropertyChangedSignal("Visible"):Connect(SyncCursorState)
+        local teamConn = LocalPlayer:GetPropertyChangedSignal("Team"):Connect(SyncCursorState)
+
         Menghubb.Destroying:Connect(function()
+            pcall(function()
+                RunService:UnbindFromRenderStep(BIND_NAME)
+            end)
             if clickConn then clickConn:Disconnect() end
+            if visConn then visConn:Disconnect() end
+            if teamConn then teamConn:Disconnect() end
+            if RippleGui then RippleGui:Destroy() end
             if IsInLobby() then
                 UserInputService.MouseIconEnabled = true
                 UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -2061,6 +2113,7 @@ function Menghub:Window(GuiConfig)
                 UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
             end
         end)
+
         SyncCursorState()
     end
 
