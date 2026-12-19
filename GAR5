@@ -1,0 +1,1690 @@
+function Items:AddToggle(ToggleConfig)
+                local ToggleConfig = ToggleConfig or {}
+                ToggleConfig.Title = ToggleConfig.Title or "Title"
+                ToggleConfig.Content = ToggleConfig.Content or ""
+                ToggleConfig.Default = ToggleConfig.Default or false
+                ToggleConfig.Callback = ToggleConfig.Callback or function() end
+                ToggleConfig.Keybind = ToggleConfig.Keybind or false
+                ToggleConfig.KeybindDefault = ToggleConfig.KeybindDefault or "None"
+                ToggleConfig.Colorpicker = ToggleConfig.Colorpicker or false
+                ToggleConfig.ColorDefault = ToggleConfig.ColorDefault or Color3.fromRGB(255, 255, 255)
+                ToggleConfig.ColorCallback = ToggleConfig.ColorCallback or function() end
+                ToggleConfig.Premium = ToggleConfig.Premium or false
+                ToggleConfig.HasSubMenu = ToggleConfig.HasSubMenu or ToggleConfig.SubMenu or false
+
+                local configKey = "Toggle_" .. ToggleConfig.Title
+                local keybindKey = "Keybind_" .. ToggleConfig.Title
+                local colorKey = "Color_" .. ToggleConfig.Title
+
+                if ConfigData[configKey] ~= nil then
+                    ToggleConfig.Default = ConfigData[configKey]
+                end
+
+                if ToggleConfig.Premium and not CheckIsPremium() then
+                    ToggleConfig.Default = false
+                    ConfigData[configKey] = false
+                end
+
+                if ConfigData[colorKey] ~= nil then
+                    local c = ConfigData[colorKey]
+                    if type(c) == "table" and c.r and c.g and c.b then
+                        ToggleConfig.ColorDefault = Color3.new(c.r, c.g, c.b)
+                    end
+                end
+
+                local ToggleFunc = { Value = ToggleConfig.Default, Default = ToggleConfig.Default, Type = "Toggle" }
+                ToggleFunc.Premium = ToggleConfig.Premium
+
+                local KeybindFunc = { Value = "Keybind", Type = "Keybind" }
+                local ColorpickerFunc = { Value = ToggleConfig.ColorDefault, Type = "Colorpicker" }
+                local isInCallback = false
+                local isListening = false
+                local isSubOpen = false
+
+                --// Elements UI
+                local Toggle = Instance.new("Frame")
+                local UICorner20 = Instance.new("UICorner")
+                local HeaderRow = Instance.new("Frame")
+                local ToggleTitle = Instance.new("TextLabel")
+                local ToggleContent = Instance.new("TextLabel")
+                local ToggleButton = Instance.new("TextButton")
+                local RightSide = Instance.new("Frame")
+                local UIListRight = Instance.new("UIListLayout")
+                local FeatureFrame2 = Instance.new("Frame")
+                local UICorner22 = Instance.new("UICorner")
+                local UIStroke8 = Instance.new("UIStroke")
+                local ToggleCircle = Instance.new("Frame")
+
+                --// Parent & Base Setup
+                Toggle.Name = "Toggle_" .. ToggleConfig.Title
+                Toggle.Parent = SectionAdd
+                Toggle.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+                Toggle.BackgroundTransparency = 0.18
+                Toggle.BorderSizePixel = 0
+                Toggle.ClipsDescendants = true
+                Toggle.LayoutOrder = CountItem
+
+                UICorner20.CornerRadius = UDim.new(0, 4)
+                UICorner20.Parent = Toggle
+
+                HeaderRow.Name = "HeaderRow"
+                HeaderRow.BackgroundTransparency = 1
+                HeaderRow.Size = UDim2.new(1, 0, 0, 36)
+                HeaderRow.Position = UDim2.new(0, 0, 0, 0)
+                HeaderRow.Parent = Toggle
+
+                RightSide.Name = "RightSide"
+                RightSide.Size = UDim2.new(0, 210, 1, 0)
+                RightSide.Position = UDim2.new(1, -10, 0, 0)
+                RightSide.AnchorPoint = Vector2.new(1, 0)
+                RightSide.BackgroundTransparency = 1
+                RightSide.ZIndex = 10
+                RightSide.Parent = HeaderRow
+
+                UIListRight.Parent = RightSide
+                UIListRight.FillDirection = Enum.FillDirection.Horizontal
+                UIListRight.HorizontalAlignment = Enum.HorizontalAlignment.Right
+                UIListRight.VerticalAlignment = Enum.VerticalAlignment.Center
+                UIListRight.Padding = UDim.new(0, isMobile and 10 or 6)
+
+                --// SUB-MENU CONTAINER
+                local SubContainer = Instance.new("Frame")
+                SubContainer.Name = "SubContainer"
+                SubContainer.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+                SubContainer.BackgroundTransparency = 0.25
+                SubContainer.BorderSizePixel = 0
+                SubContainer.ClipsDescendants = true
+                SubContainer.Position = UDim2.new(0, 8, 0, 36)
+                SubContainer.Size = UDim2.new(1, -16, 0, 0)
+                SubContainer.Visible = false
+                SubContainer.ZIndex = 6
+                SubContainer.Parent = Toggle
+                Instance.new("UICorner", SubContainer).CornerRadius = UDim.new(0, 5)
+
+                local SubStroke = Instance.new("UIStroke")
+                SubStroke.Color = Color3.fromRGB(48, 48, 58)
+                SubStroke.Thickness = 1
+                SubStroke.Transparency = 0.45
+                SubStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                SubStroke.Parent = SubContainer
+
+                local SubPadding = Instance.new("UIPadding")
+                SubPadding.PaddingTop = UDim.new(0, 6)
+                SubPadding.PaddingBottom = UDim.new(0, 6)
+                SubPadding.PaddingLeft = UDim.new(0, 6)
+                SubPadding.PaddingRight = UDim.new(0, 6)
+                SubPadding.Parent = SubContainer
+
+                local SubList = Instance.new("UIListLayout")
+                SubList.Padding = UDim.new(0, 4)
+                SubList.SortOrder = Enum.SortOrder.LayoutOrder
+                SubList.Parent = SubContainer
+
+                local headerHeight = 36
+                local function GetSubContentHeight()
+                    local h = 0
+                    for _, child in ipairs(SubContainer:GetChildren()) do
+                        if child:IsA("GuiObject") and child.Visible then
+                            h = h + child.Size.Y.Offset + 4
+                        end
+                    end
+                    if h > 0 then
+                        h = h - 4 + 12
+                    end
+                    return h
+                end
+
+                local activeSubTween, activeToggleTween
+                local function RefreshToggleLayout(animate)
+                    local subH = isSubOpen and GetSubContentHeight() or 0
+                    local totalH = headerHeight + (isSubOpen and (subH + 8) or 0)
+
+                    if activeSubTween then activeSubTween:Cancel() end
+                    if activeToggleTween then activeToggleTween:Cancel() end
+
+                    if animate then
+                        if isSubOpen then SubContainer.Visible = true end
+
+                        local info = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        activeSubTween = TweenService:Create(SubContainer, info, {
+                            Size = UDim2.new(1, -16, 0, subH)
+                        })
+                        activeToggleTween = TweenService:Create(Toggle, info, {
+                            Size = UDim2.new(1, 0, 0, totalH)
+                        })
+
+                        local sizeConn
+                        sizeConn = Toggle:GetPropertyChangedSignal("Size"):Connect(function()
+                            if UpdateSizeSection then UpdateSizeSection() end
+                        end)
+
+                        activeToggleTween.Completed:Connect(function()
+                            if sizeConn then sizeConn:Disconnect() end
+                            if not isSubOpen then SubContainer.Visible = false end
+                            if UpdateSizeSection then UpdateSizeSection() end
+                        end)
+
+                        activeSubTween:Play()
+                        activeToggleTween:Play()
+                    else
+                        SubContainer.Visible = isSubOpen
+                        SubContainer.Size = UDim2.new(1, -16, 0, subH)
+                        Toggle.Size = UDim2.new(1, 0, 0, totalH)
+                        if UpdateSizeSection then UpdateSizeSection() end
+                    end
+                end
+
+                --// SUB-MENU BUTTON
+                if ToggleConfig.HasSubMenu then
+                    local btnW = isMobile and 34 or 28
+                    local btnH = isMobile and 26 or 22
+
+                    local SubMenuBtn = Instance.new("TextButton")
+                    SubMenuBtn.Name = "SubMenuBtn"
+                    SubMenuBtn.Text = ""
+                    SubMenuBtn.AutoButtonColor = false
+                    SubMenuBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    SubMenuBtn.BackgroundTransparency = 0.94
+                    SubMenuBtn.BorderSizePixel = 0
+                    SubMenuBtn.Size = UDim2.new(0, btnW, 0, btnH)
+                    SubMenuBtn.LayoutOrder = 0
+                    SubMenuBtn.ZIndex = 25
+                    SubMenuBtn.Parent = RightSide
+                    Instance.new("UICorner", SubMenuBtn).CornerRadius = UDim.new(1, 0)
+
+                    local SubIcon = Instance.new("ImageLabel")
+                    SubIcon.Name = "SubIcon"
+                    SubIcon.BackgroundTransparency = 1
+                    SubIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+                    SubIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+                    SubIcon.Size = UDim2.new(0, isMobile and 16 or 14, 0, isMobile and 16 or 14)
+                    SubIcon.Image = "rbxassetid://16851841101"
+                    SubIcon.ImageColor3 = Color3.fromRGB(185, 185, 200)
+                    SubIcon.Rotation = -90
+                    SubIcon.ZIndex = 26
+                    SubIcon.Parent = SubMenuBtn
+
+                    local SubSep = Instance.new("Frame")
+                    SubSep.Name = "SubSep"
+                    SubSep.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    SubSep.BackgroundTransparency = 0.88
+                    SubSep.BorderSizePixel = 0
+                    SubSep.Size = UDim2.new(0, 1, 0, 14)
+                    SubSep.LayoutOrder = 0
+                    SubSep.ZIndex = 25
+                    SubSep.Parent = RightSide
+
+                    SubMenuBtn.MouseEnter:Connect(function()
+                        if isSubOpen then return end
+                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.12), { BackgroundTransparency = 0.88 }):Play()
+                        TweenService:Create(SubIcon, TweenInfo.new(0.12), { ImageColor3 = Color3.fromRGB(255, 255, 255) }):Play()
+                    end)
+                    SubMenuBtn.MouseLeave:Connect(function()
+                        if isSubOpen then return end
+                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.12), { BackgroundTransparency = 0.94 }):Play()
+                        TweenService:Create(SubIcon, TweenInfo.new(0.12), { ImageColor3 = Color3.fromRGB(185, 185, 200) }):Play()
+                    end)
+
+                    SubMenuBtn.Activated:Connect(function()
+                        if ToggleConfig.Premium and not CheckIsPremium() then return end
+                        isSubOpen = not isSubOpen
+
+                        local parentSection = Toggle.Parent and Toggle.Parent.Parent
+                        if parentSection and parentSection.Name == "Section" then
+                            parentSection:SetAttribute("ForceOpen", true)
+                        end
+
+                        TweenService:Create(SubIcon, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                            Rotation = isSubOpen and 0 or -90,
+                            ImageColor3 = isSubOpen and GuiConfig.Color or Color3.fromRGB(185, 185, 200)
+                        }):Play()
+                        TweenService:Create(SubMenuBtn, TweenInfo.new(0.16), {
+                            BackgroundColor3 = isSubOpen and GuiConfig.Color or Color3.fromRGB(255, 255, 255),
+                            BackgroundTransparency = isSubOpen and 0.82 or 0.94
+                        }):Play()
+                        RefreshToggleLayout(true)
+                    end)
+                end
+
+                --// KEYBIND LOGIC
+                if ToggleConfig.Keybind then
+                    local currentKey = ConfigData[keybindKey] or ToggleConfig.KeybindDefault
+                    ConfigData[keybindKey] = currentKey
+
+                    local KeyBox = Instance.new("TextButton")
+                    local KeyLabel = Instance.new("TextLabel")
+                    local KeyStroke = Instance.new("UIStroke")
+
+                    KeyBox.Name = "KeyBox"
+                    KeyBox.Text = ""
+                    KeyBox.AutoButtonColor = false
+                    KeyBox.BackgroundTransparency = 0.95
+                    KeyBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    KeyBox.Size = UDim2.new(0, 70, 0, 20)
+                    KeyBox.LayoutOrder = 2
+                    KeyBox.ZIndex = 25
+                    KeyBox.Parent = RightSide
+                    KeyBox.Visible = not isMobile
+                    Instance.new("UICorner", KeyBox).CornerRadius = UDim.new(0, 4)
+
+                    KeyStroke.Color = Color3.fromRGB(255, 255, 255)
+                    KeyStroke.Thickness = 1
+                    KeyStroke.Transparency = 0.8
+                    KeyStroke.Parent = KeyBox
+
+                    KeyLabel.Font = Enum.Font.Gotham
+                    KeyLabel.TextSize = 10
+                    KeyLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+                    KeyLabel.BackgroundTransparency = 1
+                    KeyLabel.Size = UDim2.new(1, 0, 1, 0)
+                    KeyLabel.ZIndex = 26
+                    KeyLabel.Parent = KeyBox
+
+                    function KeybindFunc:Set(val)
+                        val = val or "None"
+                        ConfigData[keybindKey] = val
+                        KeyLabel.Text = "[" .. tostring(val) .. "]"
+                        KeyLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+
+                        if UpdateKeybindEntry then
+                            UpdateKeybindEntry(keybindKey, val)
+                        end
+                    end
+
+                    Elements[keybindKey] = KeybindFunc
+                    KeybindFunc:Set(currentKey)
+
+                    if RegisterKeybindEntry then
+                        RegisterKeybindEntry(keybindKey, ToggleConfig.Title, function()
+                            return ConfigData[keybindKey] or "None"
+                        end)
+                    end
+
+                    local MODIFIERS = {
+                        ["LeftControl"] = "LCtrl", ["RightControl"] = "RCtrl",
+                        ["LeftAlt"] = "LAlt", ["RightAlt"] = "RAlt",
+                        ["LeftShift"] = "LShift", ["RightShift"] = "RShift"
+                    }
+
+                    KeyBox.MouseButton1Click:Connect(function()
+                        if ToggleConfig.Premium and not CheckIsPremium() then
+                            return
+                        end
+                        if isMobile then
+                            notif("Only PC can use this Feature")
+                            return
+                        end
+                        if isListening then return end
+                        isListening = true
+                        KeyLabel.Text = "..."
+                        KeyLabel.TextColor3 = GuiConfig.Color
+
+                        local heldMod = nil
+                        local connection
+                        connection = UserInputService.InputBegan:Connect(function(inp)
+                            if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
+                            local rawKey = tostring(inp.KeyCode.Name)
+
+                            if MODIFIERS[rawKey] then
+                                heldMod = MODIFIERS[rawKey]
+                                KeyLabel.Text = heldMod .. " + ?"
+                                return
+                            end
+
+                            connection:Disconnect()
+                            local finalKey = (heldMod and (heldMod .. "+" .. rawKey)) or rawKey
+                            if rawKey == "Escape" or rawKey == "Unknown" then finalKey = "None" end
+
+                            KeybindFunc:Set(finalKey)
+                            task.wait(0.1)
+                            isListening = false
+                        end)
+                    end)
+
+                    UserInputService.InputBegan:Connect(function(input, gpe)
+                        if gpe or isListening or isMobile then return end
+                        local saved = ConfigData[keybindKey]
+                        if not saved or saved == "None" then return end
+
+                        local modPart, keyPart = saved:match("^(.-)%+(.+)$")
+                        if not keyPart then keyPart = saved end
+
+                        if input.KeyCode.Name == keyPart then
+                            local modMatch = true
+                            if modPart then
+                                local isCtrl = (modPart:find("Ctrl") and (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)))
+                                local isAlt = (modPart:find("Alt") and (UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt) or UserInputService:IsKeyDown(Enum.KeyCode.RightAlt)))
+                                local isShift = (modPart:find("Shift") and (UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)))
+                                if not (isCtrl or isAlt or isShift) then modMatch = false end
+                            end
+
+                            if modMatch then
+                                if ToggleConfig.Premium and not CheckIsPremium() then
+                                    return
+                                end
+                                ToggleFunc:Set(not ToggleFunc.Value)
+                            end
+                        end
+                    end)
+                end
+
+                --// COLORPICKER LOGIC (Versi Pertama: Mobile-friendly, Auto-Hide, Consistent Pos & Modern Style)
+                if ToggleConfig.Colorpicker then
+                    local GuiService = game:GetService("GuiService")
+                    local cpColor = ToggleConfig.ColorDefault
+                    local cpOpen = false
+                    local cpTween = nil
+
+                    local boxSize = isMobile and 24 or 20
+                    local colorTouchW = isMobile and 38 or 24
+
+                    local ColorBox = Instance.new("TextButton")
+                    ColorBox.Name = "ColorBox"
+                    ColorBox.Text = ""
+                    ColorBox.AutoButtonColor = false
+                    ColorBox.BackgroundTransparency = 1
+                    ColorBox.Size = UDim2.new(0, colorTouchW, 1, 0) -- full tinggi baris biar gampang di-tap di mobile
+                    ColorBox.LayoutOrder = 1
+                    ColorBox.ZIndex = 28
+                    ColorBox.Parent = RightSide
+
+                    local ColorSwatch = Instance.new("Frame")
+                    ColorSwatch.Name = "ColorSwatch"
+                    ColorSwatch.AnchorPoint = Vector2.new(0.5, 0.5)
+                    ColorSwatch.Position = UDim2.new(0.5, 0, 0.5, 0)
+                    ColorSwatch.Size = UDim2.new(0, boxSize, 0, boxSize)
+                    ColorSwatch.BackgroundColor3 = cpColor
+                    ColorSwatch.BorderSizePixel = 0
+                    ColorSwatch.ZIndex = 29
+                    ColorSwatch.Parent = ColorBox
+                    Instance.new("UICorner", ColorSwatch).CornerRadius = UDim.new(0, 6)
+
+                    local cbStroke = Instance.new("UIStroke")
+                    cbStroke.Color = Color3.fromRGB(255, 255, 255)
+                    cbStroke.Thickness = 1.2
+                    cbStroke.Transparency = 0.65
+                    cbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    cbStroke.Parent = ColorSwatch
+
+                    local cpScreenGui = Instance.new("ScreenGui")
+                    cpScreenGui.Name = "CPGui_" .. tostring(ToggleConfig.Title)
+                    cpScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+                    cpScreenGui.ResetOnSpawn = false
+                    cpScreenGui.DisplayOrder = 999
+                    cpScreenGui.IgnoreGuiInset = true
+                    cpScreenGui.Parent = CoreGui
+
+                    local CPBackdrop = Instance.new("TextButton")
+                    CPBackdrop.Name = "CPBackdrop"
+                    CPBackdrop.Text = ""
+                    CPBackdrop.AutoButtonColor = false
+                    CPBackdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+                    CPBackdrop.BackgroundTransparency = 0.6
+                    CPBackdrop.BorderSizePixel = 0
+                    CPBackdrop.Size = UDim2.new(1, 0, 1, 0)
+                    CPBackdrop.ZIndex = 199
+                    CPBackdrop.Visible = false
+                    CPBackdrop.Active = true
+                    CPBackdrop.Modal = true
+                    CPBackdrop.Parent = cpScreenGui
+
+                    local popW = isMobile and 216 or 204
+                    local popH = isMobile and 272 or 258
+                    local hueW = isMobile and 20 or 16
+                    local svSize = popW - 24 - hueW - 10
+                    local svH = isMobile and 138 or 132
+
+                    local CPPopup = Instance.new("Frame")
+                    CPPopup.Name = "CPPopup"
+                    CPPopup.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+                    CPPopup.BorderSizePixel = 0
+                    CPPopup.Size = UDim2.new(0, popW, 0, popH)
+                    CPPopup.ZIndex = 200
+                    CPPopup.Visible = false
+                    CPPopup.Active = true
+                    CPPopup.ClipsDescendants = false
+                    CPPopup.Parent = cpScreenGui
+                    Instance.new("UICorner", CPPopup).CornerRadius = UDim.new(0, 10)
+
+                    local cpPopStroke = Instance.new("UIStroke")
+                    cpPopStroke.Color = Color3.fromRGB(56, 56, 70)
+                    cpPopStroke.Thickness = 1
+                    cpPopStroke.Transparency = 0.1
+                    cpPopStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    cpPopStroke.Parent = CPPopup
+
+                    local cpShadow = Instance.new("ImageLabel")
+                    cpShadow.Name = "Shadow"
+                    cpShadow.BackgroundTransparency = 1
+                    cpShadow.Image = "rbxassetid://6015897843"
+                    cpShadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+                    cpShadow.ImageTransparency = 0.45
+                    cpShadow.ScaleType = Enum.ScaleType.Slice
+                    cpShadow.SliceCenter = Rect.new(49, 49, 450, 450)
+                    cpShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+                    cpShadow.Position = UDim2.new(0.5, 0, 0.5, 4)
+                    cpShadow.Size = UDim2.new(1, 28, 1, 28)
+                    cpShadow.ZIndex = 199
+                    cpShadow.Parent = CPPopup
+
+                    -- Header
+                    local CPHeader = Instance.new("Frame")
+                    CPHeader.BackgroundTransparency = 1
+                    CPHeader.Position = UDim2.new(0, 12, 0, 6)
+                    CPHeader.Size = UDim2.new(1, -24, 0, 22)
+                    CPHeader.ZIndex = 201
+                    CPHeader.Parent = CPPopup
+
+                    local CPTitle = Instance.new("TextLabel")
+                    CPTitle.BackgroundTransparency = 1
+                    CPTitle.Font = Enum.Font.GothamBold
+                    CPTitle.Text = "Color Picker"
+                    CPTitle.TextColor3 = Color3.fromRGB(235, 235, 245)
+                    CPTitle.TextSize = 12
+                    CPTitle.TextXAlignment = Enum.TextXAlignment.Left
+                    CPTitle.Size = UDim2.new(1, -28, 1, 0)
+                    CPTitle.ZIndex = 202
+                    CPTitle.Parent = CPHeader
+
+                    local CPCloseBtn = Instance.new("TextButton")
+                    CPCloseBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+                    CPCloseBtn.BorderSizePixel = 0
+                    CPCloseBtn.AutoButtonColor = false
+                    CPCloseBtn.AnchorPoint = Vector2.new(1, 0.5)
+                    CPCloseBtn.Position = UDim2.new(1, 0, 0.5, 0)
+                    CPCloseBtn.Size = UDim2.new(0, isMobile and 24 or 20, 0, isMobile and 24 or 20)
+                    CPCloseBtn.Font = Enum.Font.GothamBold
+                    CPCloseBtn.Text = "X"
+                    CPCloseBtn.TextSize = 10
+                    CPCloseBtn.TextColor3 = Color3.fromRGB(185, 185, 200)
+                    CPCloseBtn.ZIndex = 202
+                    CPCloseBtn.Parent = CPHeader
+                    Instance.new("UICorner", CPCloseBtn).CornerRadius = UDim.new(0, 5)
+
+                    local topY = 34
+
+                    -- SV Picker
+                    local SVPicker = Instance.new("Frame")
+                    SVPicker.Name = "SVPicker"
+                    SVPicker.BackgroundColor3 = Color3.fromHSV(0, 1, 1)
+                    SVPicker.BorderSizePixel = 0
+                    SVPicker.Position = UDim2.new(0, 12, 0, topY)
+                    SVPicker.Size = UDim2.new(0, svSize, 0, svH)
+                    SVPicker.ZIndex = 201
+                    SVPicker.Active = true
+                    SVPicker.Parent = CPPopup
+                    Instance.new("UICorner", SVPicker).CornerRadius = UDim.new(0, 6)
+
+                    local SVSatLayer = Instance.new("Frame")
+                    SVSatLayer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    SVSatLayer.BorderSizePixel = 0
+                    SVSatLayer.Size = UDim2.new(1, 0, 1, 0)
+                    SVSatLayer.ZIndex = 202
+                    SVSatLayer.Parent = SVPicker
+                    Instance.new("UICorner", SVSatLayer).CornerRadius = UDim.new(0, 6)
+                    local satGrad = Instance.new("UIGradient")
+                    satGrad.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 0),
+                        NumberSequenceKeypoint.new(1, 1),
+                    })
+                    satGrad.Parent = SVSatLayer
+
+                    local SVValLayer = Instance.new("Frame")
+                    SVValLayer.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+                    SVValLayer.BorderSizePixel = 0
+                    SVValLayer.Size = UDim2.new(1, 0, 1, 0)
+                    SVValLayer.ZIndex = 203
+                    SVValLayer.Parent = SVPicker
+                    Instance.new("UICorner", SVValLayer).CornerRadius = UDim.new(0, 6)
+                    local valGrad = Instance.new("UIGradient")
+                    valGrad.Rotation = 90
+                    valGrad.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(1, 0),
+                    })
+                    valGrad.Parent = SVValLayer
+
+                    local SVCursor = Instance.new("Frame")
+                    SVCursor.Name = "SVCursor"
+                    SVCursor.BackgroundTransparency = 1
+                    SVCursor.BorderSizePixel = 0
+                    SVCursor.Size = UDim2.new(0, 12, 0, 12)
+                    SVCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+                    SVCursor.Position = UDim2.new(1, 0, 0, 0)
+                    SVCursor.ZIndex = 205
+                    SVCursor.Parent = SVPicker
+                    Instance.new("UICorner", SVCursor).CornerRadius = UDim.new(1, 0)
+                    local svCursorStroke = Instance.new("UIStroke")
+                    svCursorStroke.Color = Color3.fromRGB(255, 255, 255)
+                    svCursorStroke.Thickness = 2
+                    svCursorStroke.Parent = SVCursor
+
+                    -- Hue Bar
+                    local HueBar = Instance.new("Frame")
+                    HueBar.Name = "HueBar"
+                    HueBar.BorderSizePixel = 0
+                    HueBar.Position = UDim2.new(0, 12 + svSize + 10, 0, topY)
+                    HueBar.Size = UDim2.new(0, hueW, 0, svH)
+                    HueBar.ZIndex = 201
+                    HueBar.Active = true
+                    HueBar.Parent = CPPopup
+                    Instance.new("UICorner", HueBar).CornerRadius = UDim.new(1, 0)
+                    local hueGrad = Instance.new("UIGradient")
+                    hueGrad.Rotation = 90
+                    hueGrad.Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0/6, Color3.fromHSV(0/6, 1, 1)),
+                        ColorSequenceKeypoint.new(1/6, Color3.fromHSV(1/6, 1, 1)),
+                        ColorSequenceKeypoint.new(2/6, Color3.fromHSV(2/6, 1, 1)),
+                        ColorSequenceKeypoint.new(3/6, Color3.fromHSV(3/6, 1, 1)),
+                        ColorSequenceKeypoint.new(4/6, Color3.fromHSV(4/6, 1, 1)),
+                        ColorSequenceKeypoint.new(5/6, Color3.fromHSV(5/6, 1, 1)),
+                        ColorSequenceKeypoint.new(1,   Color3.fromHSV(1,   1, 1)),
+                    })
+                    hueGrad.Parent = HueBar
+
+                    local HueCursor = Instance.new("Frame")
+                    HueCursor.Name = "HueCursor"
+                    HueCursor.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    HueCursor.BorderSizePixel = 0
+                    HueCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+                    HueCursor.Size = UDim2.new(1, 6, 0, 6)
+                    HueCursor.Position = UDim2.new(0.5, 0, 0, 0)
+                    HueCursor.ZIndex = 202
+                    HueCursor.Parent = HueBar
+                    Instance.new("UICorner", HueCursor).CornerRadius = UDim.new(1, 0)
+                    local hcStroke = Instance.new("UIStroke")
+                    hcStroke.Color = Color3.fromRGB(20, 20, 26)
+                    hcStroke.Thickness = 1
+                    hcStroke.Parent = HueCursor
+
+                    -- Preview + Editable Hex
+                    local infoY = topY + svH + 10
+                    local ColorPreview = Instance.new("Frame")
+                    ColorPreview.BackgroundColor3 = cpColor
+                    ColorPreview.BorderSizePixel = 0
+                    ColorPreview.Position = UDim2.new(0, 12, 0, infoY)
+                    ColorPreview.Size = UDim2.new(0, 32, 0, 24)
+                    ColorPreview.ZIndex = 201
+                    ColorPreview.Parent = CPPopup
+                    Instance.new("UICorner", ColorPreview).CornerRadius = UDim.new(0, 6)
+                    local prevStroke = Instance.new("UIStroke")
+                    prevStroke.Color = Color3.fromRGB(255, 255, 255)
+                    prevStroke.Thickness = 1
+                    prevStroke.Transparency = 0.8
+                    prevStroke.Parent = ColorPreview
+
+                    local HexFrame = Instance.new("Frame")
+                    HexFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+                    HexFrame.BorderSizePixel = 0
+                    HexFrame.Position = UDim2.new(0, 50, 0, infoY)
+                    HexFrame.Size = UDim2.new(1, -62, 0, 24)
+                    HexFrame.ZIndex = 201
+                    HexFrame.Parent = CPPopup
+                    Instance.new("UICorner", HexFrame).CornerRadius = UDim.new(0, 6)
+                    local hexStroke = Instance.new("UIStroke")
+                    hexStroke.Color = Color3.fromRGB(52, 52, 66)
+                    hexStroke.Thickness = 1
+                    hexStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    hexStroke.Parent = HexFrame
+
+                    local HexBox = Instance.new("TextBox")
+                    HexBox.Font = Enum.Font.GothamBold
+                    HexBox.TextSize = 11
+                    HexBox.TextColor3 = Color3.fromRGB(235, 235, 245)
+                    HexBox.BackgroundTransparency = 1
+                    HexBox.Text = "#FFFFFF"
+                    HexBox.TextXAlignment = Enum.TextXAlignment.Center
+                    HexBox.ClearTextOnFocus = false
+                    HexBox.Size = UDim2.new(1, -10, 1, 0)
+                    HexBox.Position = UDim2.new(0, 5, 0, 0)
+                    HexBox.ZIndex = 202
+                    HexBox.Parent = HexFrame
+
+                    -- RGB Row
+                    local rgbY = infoY + 30
+                    local rgbW = math.floor((popW - 24 - 12) / 3)
+                    local function MakeChannelInput(label, idx)
+                        local f = Instance.new("Frame")
+                        f.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+                        f.BorderSizePixel = 0
+                        f.Position = UDim2.new(0, 12 + idx * (rgbW + 6), 0, rgbY)
+                        f.Size = UDim2.new(0, rgbW, 0, 24)
+                        f.ZIndex = 201
+                        f.Parent = CPPopup
+                        Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+                        local st = Instance.new("UIStroke")
+                        st.Color = Color3.fromRGB(52, 52, 66)
+                        st.Thickness = 1
+                        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        st.Parent = f
+
+                        local lbl = Instance.new("TextLabel")
+                        lbl.Text = label
+                        lbl.Font = Enum.Font.GothamBold
+                        lbl.TextSize = 10
+                        lbl.TextColor3 = GuiConfig.Color
+                        lbl.BackgroundTransparency = 1
+                        lbl.Size = UDim2.new(0, 14, 1, 0)
+                        lbl.Position = UDim2.new(0, 5, 0, 0)
+                        lbl.ZIndex = 202
+                        lbl.Parent = f
+
+                        local tb = Instance.new("TextBox")
+                        tb.Font = Enum.Font.GothamBold
+                        tb.TextSize = 11
+                        tb.TextColor3 = Color3.fromRGB(235, 235, 245)
+                        tb.BackgroundTransparency = 1
+                        tb.Text = "255"
+                        tb.Size = UDim2.new(1, -22, 1, 0)
+                        tb.Position = UDim2.new(0, 19, 0, 0)
+                        tb.ClearTextOnFocus = false
+                        tb.ZIndex = 202
+                        tb.Parent = f
+
+                        tb.Focused:Connect(function()
+                            TweenService:Create(st, TweenInfo.new(0.12), { Color = GuiConfig.Color }):Play()
+                        end)
+                        tb.FocusLost:Connect(function()
+                            TweenService:Create(st, TweenInfo.new(0.12), { Color = Color3.fromRGB(52, 52, 66) }):Play()
+                        end)
+                        return tb
+                    end
+
+                    local rBox = MakeChannelInput("R", 0)
+                    local gBox = MakeChannelInput("G", 1)
+                    local bBox = MakeChannelInput("B", 2)
+
+                    -- Quick Preset Swatches
+                    local swY = rgbY + 32
+                    local presets = {
+                        Color3.fromRGB(255, 255, 255),
+                        GuiConfig.Color,
+                        Color3.fromRGB(255, 85, 95),
+                        Color3.fromRGB(255, 184, 77),
+                        Color3.fromRGB(95, 230, 140),
+                        Color3.fromRGB(80, 190, 255),
+                    }
+                    local swRow = Instance.new("Frame")
+                    swRow.BackgroundTransparency = 1
+                    swRow.Position = UDim2.new(0, 12, 0, swY)
+                    swRow.Size = UDim2.new(1, -24, 0, 18)
+                    swRow.ZIndex = 201
+                    swRow.Parent = CPPopup
+
+                    local swLayout = Instance.new("UIListLayout")
+                    swLayout.FillDirection = Enum.FillDirection.Horizontal
+                    swLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+                    swLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+                    swLayout.Padding = UDim.new(0, 8)
+                    swLayout.Parent = swRow
+
+                    local currentH, currentS, currentV = Color3.toHSV(cpColor)
+
+                    local function ColorToHex(c)
+                        return string.format("#%02X%02X%02X",
+                            math.floor(c.R * 255 + 0.5),
+                            math.floor(c.G * 255 + 0.5),
+                            math.floor(c.B * 255 + 0.5))
+                    end
+
+                    local function ApplyColor(col)
+                        cpColor = col
+                        ColorSwatch.BackgroundColor3 = col
+                        ColorPreview.BackgroundColor3 = col
+                        HexBox.Text = ColorToHex(col)
+                        rBox.Text = tostring(math.floor(col.R * 255 + 0.5))
+                        gBox.Text = tostring(math.floor(col.G * 255 + 0.5))
+                        bBox.Text = tostring(math.floor(col.B * 255 + 0.5))
+                        ColorpickerFunc.Value = col
+                        ConfigData[colorKey] = { r = col.R, g = col.G, b = col.B }
+                        pcall(ToggleConfig.ColorCallback, col)
+                    end
+
+                    local function UpdateFromHSV()
+                        local col = Color3.fromHSV(currentH, currentS, currentV)
+                        SVPicker.BackgroundColor3 = Color3.fromHSV(currentH, 1, 1)
+                        SVCursor.Position = UDim2.new(currentS, 0, 1 - currentV, 0)
+                        HueCursor.Position = UDim2.new(0.5, 0, currentH, 0)
+                        ApplyColor(col)
+                    end
+
+                    for _, pCol in ipairs(presets) do
+                        local dot = Instance.new("TextButton")
+                        dot.Text = ""
+                        dot.AutoButtonColor = false
+                        dot.BackgroundColor3 = pCol
+                        dot.Size = UDim2.new(0, isMobile and 20 or 16, 0, isMobile and 20 or 16)
+                        dot.BorderSizePixel = 0
+                        dot.ZIndex = 202
+                        dot.Parent = swRow
+                        Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+                        local ds = Instance.new("UIStroke")
+                        ds.Color = Color3.fromRGB(255, 255, 255)
+                        ds.Thickness = 1
+                        ds.Transparency = 0.75
+                        ds.Parent = dot
+                        dot.Activated:Connect(function()
+                            currentH, currentS, currentV = Color3.toHSV(pCol)
+                            UpdateFromHSV()
+                        end)
+                    end
+
+                    UpdateFromHSV()
+
+                    local function UpdatePopupPosition()
+                        local vp = workspace.CurrentCamera.ViewportSize
+                        if isMobile then
+                            local cx = math.floor((vp.X - popW) * 0.5)
+                            local cy = math.floor((vp.Y - popH) * 0.5)
+                            CPPopup.Position = UDim2.new(0, math.max(8, cx), 0, math.max(8, cy))
+                            return
+                        end
+
+                        local inset = GuiService:GetGuiInset()
+                        local abs = ColorBox.AbsolutePosition + inset
+                        local absSize = ColorBox.AbsoluteSize
+
+                        local px = abs.X + absSize.X - popW
+                        local py = abs.Y + absSize.Y + 8
+
+                        if py + popH > vp.Y - 10 then
+                            py = abs.Y - popH - 8
+                        end
+                        px = math.clamp(px, 10, vp.X - popW - 10)
+                        py = math.clamp(py, 10, vp.Y - popH - 10)
+                        CPPopup.Position = UDim2.new(0, math.floor(px), 0, math.floor(py))
+                    end
+
+                    local svDragging, hueDragging = false, false
+                    local function UpdateSV(pos)
+                        currentS = math.clamp((pos.X - SVPicker.AbsolutePosition.X) / math.max(SVPicker.AbsoluteSize.X, 1), 0, 1)
+                        currentV = math.clamp(1 - ((pos.Y - SVPicker.AbsolutePosition.Y) / math.max(SVPicker.AbsoluteSize.Y, 1)), 0, 1)
+                        UpdateFromHSV()
+                    end
+                    local function UpdateHue(pos)
+                        currentH = math.clamp((pos.Y - HueBar.AbsolutePosition.Y) / math.max(HueBar.AbsoluteSize.Y, 1), 0, 1)
+                        UpdateFromHSV()
+                    end
+
+                    SVPicker.InputBegan:Connect(function(inp)
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            svDragging = true
+                            UpdateSV(inp.Position)
+                        end
+                    end)
+                    HueBar.InputBegan:Connect(function(inp)
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            hueDragging = true
+                            UpdateHue(inp.Position)
+                        end
+                    end)
+
+                    local inputEndConn = UserInputService.InputEnded:Connect(function(inp)
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            svDragging = false
+                            hueDragging = false
+                        end
+                    end)
+                    local inputChangeConn = UserInputService.InputChanged:Connect(function(inp)
+                        if not (svDragging or hueDragging) then return end
+                        if inp.UserInputType ~= Enum.UserInputType.MouseMovement and inp.UserInputType ~= Enum.UserInputType.Touch then return end
+                        if svDragging then
+                            UpdateSV(inp.Position)
+                        elseif hueDragging then
+                            UpdateHue(inp.Position)
+                        end
+                    end)
+
+                    local function OnRGBInput()
+                        local col = Color3.new(
+                            math.clamp(tonumber(rBox.Text) or 0, 0, 255) / 255,
+                            math.clamp(tonumber(gBox.Text) or 0, 0, 255) / 255,
+                            math.clamp(tonumber(bBox.Text) or 0, 0, 255) / 255
+                        )
+                        currentH, currentS, currentV = Color3.toHSV(col)
+                        UpdateFromHSV()
+                    end
+                    rBox.FocusLost:Connect(OnRGBInput)
+                    gBox.FocusLost:Connect(OnRGBInput)
+                    bBox.FocusLost:Connect(OnRGBInput)
+
+                    HexBox.Focused:Connect(function()
+                        TweenService:Create(hexStroke, TweenInfo.new(0.12), { Color = GuiConfig.Color }):Play()
+                    end)
+                    HexBox.FocusLost:Connect(function()
+                        TweenService:Create(hexStroke, TweenInfo.new(0.12), { Color = Color3.fromRGB(52, 52, 66) }):Play()
+                        local clean = HexBox.Text:gsub("#", ""):gsub("%s+", "")
+                        if #clean == 6 then
+                            local r = tonumber(clean:sub(1, 2), 16)
+                            local g = tonumber(clean:sub(3, 4), 16)
+                            local b = tonumber(clean:sub(5, 6), 16)
+                            if r and g and b then
+                                currentH, currentS, currentV = Color3.toHSV(Color3.fromRGB(r, g, b))
+                                UpdateFromHSV()
+                                return
+                            end
+                        end
+                        HexBox.Text = ColorToHex(cpColor)
+                    end)
+
+                    local function SetPopupOpen(open)
+                        cpOpen = open
+                        svDragging = false
+                        hueDragging = false
+                        if cpTween then cpTween:Cancel() end
+                        if open then
+                            UpdatePopupPosition()
+                            local targetPos = CPPopup.Position
+                            CPBackdrop.Visible = true
+                            CPPopup.Visible = true
+                            CPPopup.Position = targetPos + UDim2.new(0, 0, 0, 8)
+                            cpTween = TweenService:Create(CPPopup, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                                Position = targetPos
+                            })
+                            cpTween:Play()
+                        else
+                            CPPopup.Visible = false
+                            CPBackdrop.Visible = false
+                        end
+                    end
+
+                    CPBackdrop.Activated:Connect(function()
+                        if svDragging or hueDragging then return end
+                        SetPopupOpen(false)
+                    end)
+                    CPCloseBtn.Activated:Connect(function()
+                        SetPopupOpen(false)
+                    end)
+                    ColorBox.Activated:Connect(function()
+                        SetPopupOpen(not cpOpen)
+                    end)
+
+                    local hideConn = DropShadowHolder:GetPropertyChangedSignal("Visible"):Connect(function()
+                        if not DropShadowHolder.Visible and cpOpen then
+                            SetPopupOpen(false)
+                        end
+                    end)
+
+                    cpScreenGui.Destroying:Connect(function()
+                        if inputEndConn then inputEndConn:Disconnect() end
+                        if inputChangeConn then inputChangeConn:Disconnect() end
+                        if hideConn then hideConn:Disconnect() end
+                    end)
+
+                    function ColorpickerFunc:Set(col)
+                        if typeof(col) == "Color3" then
+                        elseif type(col) == "table" and col.r and col.g and col.b then
+                            col = Color3.new(col.r, col.g, col.b)
+                        else return end
+                        currentH, currentS, currentV = Color3.toHSV(col)
+                        UpdateFromHSV()
+                    end
+                    function ColorpickerFunc:Get() return cpColor end
+                    Elements[colorKey] = ColorpickerFunc
+                end
+
+                --// TOGGLE VISUAL
+                FeatureFrame2.Name = "ToggleVisual"
+                FeatureFrame2.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+                FeatureFrame2.BackgroundTransparency = 0
+                FeatureFrame2.Size = UDim2.new(0, 36, 0, 20)
+                FeatureFrame2.LayoutOrder = 3
+                FeatureFrame2.Parent = RightSide
+
+                UICorner22.CornerRadius = UDim.new(1, 0)
+                UICorner22.Parent = FeatureFrame2
+
+                UIStroke8.Color = Color3.fromRGB(60, 60, 72)
+                UIStroke8.Thickness = 1
+                UIStroke8.Transparency = 0.5
+                UIStroke8.Parent = FeatureFrame2
+
+                ToggleCircle.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                ToggleCircle.Size = UDim2.new(0, 16, 0, 16)
+                ToggleCircle.Position = UDim2.new(0, 2, 0.5, -8)
+                ToggleCircle.Parent = FeatureFrame2
+                Instance.new("UICorner", ToggleCircle).CornerRadius = UDim.new(1, 0)
+
+                --// TEXT LABELS
+                local titleReserve = ToggleConfig.HasSubMenu and -195 or -160
+                if ToggleConfig.Colorpicker then
+                    titleReserve = titleReserve - (isMobile and 30 or 16)
+                end
+
+                ToggleTitle.Name = "ToggleTitle"
+                ToggleTitle.Font = Enum.Font.GothamBold
+                ToggleTitle.Text = ToggleConfig.Title
+                ToggleTitle.TextSize = 13
+                ToggleTitle.TextColor3 = Color3.fromRGB(230, 230, 230)
+                ToggleTitle.TextXAlignment = Enum.TextXAlignment.Left
+                ToggleTitle.TextYAlignment = Enum.TextYAlignment.Top
+                ToggleTitle.BackgroundTransparency = 1
+                ToggleTitle.Position = UDim2.new(0, 10, 0, 8)
+                ToggleTitle.Size = UDim2.new(1, titleReserve, 0, 13)
+                ToggleTitle.Parent = HeaderRow
+                ToggleTitle.RichText = true
+
+                ToggleContent.Name = "ToggleContent"
+                ToggleContent.Font = Enum.Font.GothamBold
+                ToggleContent.TextColor3 = Color3.fromRGB(255, 255, 255)
+                ToggleContent.TextSize = 12
+                ToggleContent.TextTransparency = 0.6
+                ToggleContent.TextXAlignment = Enum.TextXAlignment.Left
+                ToggleContent.TextYAlignment = Enum.TextYAlignment.Top
+                ToggleContent.BackgroundTransparency = 1
+                ToggleContent.Position = UDim2.new(0, 10, 0, 24)
+                ToggleContent.Size = UDim2.new(1, titleReserve, 0, 12)
+                ToggleContent.TextWrapped = false
+                ToggleContent.TextTruncate = Enum.TextTruncate.AtEnd
+                ToggleContent.Parent = HeaderRow
+                ApplyLongContent(ToggleContent, ToggleConfig.Content)
+
+                local function UpdateHeight()
+                    local contentHeight = (ToggleConfig.Content and ToggleConfig.Content ~= "") and 12 or 0
+                    ToggleContent.Size = UDim2.new(1, titleReserve, 0, contentHeight)
+                    headerHeight = (contentHeight > 0 and contentHeight + 28) or 36
+                    HeaderRow.Size = UDim2.new(1, 0, 0, headerHeight)
+                    SubContainer.Position = UDim2.new(0, 8, 0, headerHeight)
+                    RefreshToggleLayout(false)
+                end
+
+                ToggleContent:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateHeight)
+                UpdateHeight()
+
+                --// MAIN BUTTON OVERLAY (dinamis biar tidak nabrak ColorBox, SubMenu, Keybind, & Switch)
+                local padGap = isMobile and 10 or 6
+                local rightReserve = 10 + 36
+                if ToggleConfig.HasSubMenu then
+                    rightReserve = rightReserve + (isMobile and 34 or 28) + 1 + (padGap * 2)
+                end
+                if ToggleConfig.Colorpicker then
+                    rightReserve = rightReserve + (isMobile and 38 or 24) + padGap
+                end
+                if ToggleConfig.Keybind and not isMobile then
+                    rightReserve = rightReserve + 70 + padGap
+                end
+                rightReserve = rightReserve + 8
+
+                ToggleButton.BackgroundTransparency = 1
+                ToggleButton.Size = UDim2.new(1, -rightReserve, 1, 0)
+                ToggleButton.ZIndex = 5
+                ToggleButton.Text = ""
+                ToggleButton.Parent = HeaderRow
+
+                local SwitchClickBtn = Instance.new("TextButton")
+                SwitchClickBtn.Name = "SwitchClickBtn"
+                SwitchClickBtn.BackgroundTransparency = 1
+                SwitchClickBtn.Size = UDim2.new(1, 0, 1, 0)
+                SwitchClickBtn.Text = ""
+                SwitchClickBtn.ZIndex = 30
+                SwitchClickBtn.Parent = FeatureFrame2
+
+                local function HandleMainToggle()
+                    if ToggleConfig.Premium and not CheckIsPremium() then
+                        return
+                    end
+                    if not isListening then
+                        ToggleFunc:Set(not ToggleFunc.Value)
+                    end
+                end
+
+                ToggleButton.Activated:Connect(HandleMainToggle)
+                SwitchClickBtn.Activated:Connect(HandleMainToggle)
+
+                if ToggleConfig.Premium and not CheckIsPremium() then
+                    AttachPremiumLock(ToggleButton, true, HeaderRow)
+
+                    if not CheckIsPremium() then
+                        FeatureFrame2.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+                        FeatureFrame2.BackgroundTransparency = 0.85
+                        UIStroke8.Color = Color3.fromRGB(90, 90, 100)
+                        UIStroke8.Transparency = 0.7
+
+                        ToggleCircle.BackgroundColor3 = Color3.fromRGB(80, 80, 90)
+                        ToggleTitle.TextTransparency = 0.4
+                        ToggleContent.TextTransparency = 0.55
+                    end
+                end
+
+                --// SUB-MENU BUILDERS
+                if ToggleConfig.HasSubMenu then
+                    local SubItems = {}
+                    local SubOrder = 0
+
+                    local function BindSubChild(inst)
+                        inst.LayoutOrder = SubOrder
+                        SubOrder = SubOrder + 1
+                        inst.Parent = SubContainer
+                        inst:GetPropertyChangedSignal("Size"):Connect(function()
+                            if isSubOpen then RefreshToggleLayout(false) end
+                        end)
+                        if isSubOpen then RefreshToggleLayout(false) end
+                    end
+
+                    function SubItems:AddDropdown(cfg)
+                        cfg = cfg or {}
+                        cfg.Title = cfg.Title or "Dropdown"
+                        cfg.Options = cfg.Options or {}
+                        cfg.Default = cfg.Default or (cfg.Options[1] or "None")
+                        cfg.Callback = cfg.Callback or function() end
+
+                        local subKey = "SubDropdown_" .. ToggleConfig.Title .. "_" .. cfg.Title
+                        if ConfigData[subKey] ~= nil then
+                            cfg.Default = ConfigData[subKey]
+                        end
+
+                        local dFunc = { Value = cfg.Default, Default = cfg.Default, Type = "Dropdown" }
+                        local dropOpen = false
+
+                        local Box = Instance.new("Frame")
+                        Box.Name = "SubDropdown_" .. cfg.Title
+                        Box.Size = UDim2.new(1, 0, 0, 32)
+                        Box.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+                        Box.BorderSizePixel = 0
+                        Box.ClipsDescendants = true
+                        Box.ZIndex = 8
+                        Instance.new("UICorner", Box).CornerRadius = UDim.new(0, 5)
+
+                        local HeaderBtn = Instance.new("TextButton")
+                        HeaderBtn.BackgroundTransparency = 1
+                        HeaderBtn.Size = UDim2.new(1, 0, 0, 32)
+                        HeaderBtn.Text = ""
+                        HeaderBtn.ZIndex = 9
+                        HeaderBtn.Parent = Box
+
+                        local TitleLbl = Instance.new("TextLabel")
+                        TitleLbl.BackgroundTransparency = 1
+                        TitleLbl.Position = UDim2.new(0, 10, 0, 0)
+                        TitleLbl.Size = UDim2.new(0.5, -10, 1, 0)
+                        TitleLbl.Font = Enum.Font.GothamBold
+                        TitleLbl.Text = cfg.Title
+                        TitleLbl.TextColor3 = Color3.fromRGB(220, 220, 230)
+                        TitleLbl.TextSize = 12
+                        TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+                        TitleLbl.ZIndex = 10
+                        TitleLbl.Parent = HeaderBtn
+
+                        local ValPill = Instance.new("Frame")
+                        ValPill.AnchorPoint = Vector2.new(1, 0.5)
+                        ValPill.Position = UDim2.new(1, -8, 0.5, 0)
+                        ValPill.Size = UDim2.new(0, 115, 0, 20)
+                        ValPill.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+                        ValPill.BorderSizePixel = 0
+                        ValPill.ZIndex = 10
+                        ValPill.Parent = HeaderBtn
+                        Instance.new("UICorner", ValPill).CornerRadius = UDim.new(0, 4)
+
+                        local ValLbl = Instance.new("TextLabel")
+                        ValLbl.BackgroundTransparency = 1
+                        ValLbl.Position = UDim2.new(0, 8, 0, 0)
+                        ValLbl.Size = UDim2.new(1, -24, 1, 0)
+                        ValLbl.Font = Enum.Font.GothamBold
+                        ValLbl.Text = tostring(cfg.Default)
+                        ValLbl.TextColor3 = GuiConfig.Color
+                        ValLbl.TextSize = 11
+                        ValLbl.TextXAlignment = Enum.TextXAlignment.Left
+                        ValLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                        ValLbl.ZIndex = 11
+                        ValLbl.Parent = ValPill
+
+                        local Arrow = Instance.new("ImageLabel")
+                        Arrow.BackgroundTransparency = 1
+                        Arrow.AnchorPoint = Vector2.new(1, 0.5)
+                        Arrow.Position = UDim2.new(1, -6, 0.5, 0)
+                        Arrow.Size = UDim2.new(0, 12, 0, 12)
+                        Arrow.Image = "rbxassetid://16851841101"
+                        Arrow.ImageColor3 = Color3.fromRGB(180, 180, 195)
+                        Arrow.Rotation = -90
+                        Arrow.ZIndex = 11
+                        Arrow.Parent = ValPill
+
+                        local ListHolder = Instance.new("Frame")
+                        ListHolder.BackgroundTransparency = 1
+                        ListHolder.Position = UDim2.new(0, 8, 0, 34)
+                        ListHolder.Size = UDim2.new(1, -16, 0, 0)
+                        ListHolder.ZIndex = 9
+                        ListHolder.Parent = Box
+
+                        local OptLayout = Instance.new("UIListLayout")
+                        OptLayout.Padding = UDim.new(0, 3)
+                        OptLayout.SortOrder = Enum.SortOrder.LayoutOrder
+                        OptLayout.Parent = ListHolder
+
+                        local optionButtons = {}
+
+                        local function RefreshDropSize()
+                            local listH = dropOpen and (#cfg.Options * 24 + math.max(0, #cfg.Options - 1) * 3 + 6) or 0
+                            ListHolder.Size = UDim2.new(1, -16, 0, listH)
+                            Box.Size = UDim2.new(1, 0, 0, 32 + listH)
+                            RefreshToggleLayout(false)
+                        end
+
+                        function dFunc:Set(val)
+                            dFunc.Value = val
+                            ConfigData[subKey] = val
+                            ValLbl.Text = tostring(val)
+                            for optName, btn in pairs(optionButtons) do
+                                local isSel = (optName == val)
+                                btn.BackgroundColor3 = isSel and Color3.fromRGB(45, 38, 62) or Color3.fromRGB(24, 24, 30)
+                                btn.TextColor3 = isSel and GuiConfig.Color or Color3.fromRGB(205, 205, 215)
+                            end
+                            pcall(cfg.Callback, val)
+                        end
+
+                        function dFunc:Refresh(newOptions, newDefault)
+                            cfg.Options = newOptions or {}
+                            for _, child in ipairs(ListHolder:GetChildren()) do
+                                if child:IsA("TextButton") then child:Destroy() end
+                            end
+                            table.clear(optionButtons)
+
+                            for i, opt in ipairs(cfg.Options) do
+                                local OptBtn = Instance.new("TextButton")
+                                OptBtn.Name = "Opt_" .. tostring(opt)
+                                OptBtn.Size = UDim2.new(1, 0, 0, 24)
+                                OptBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+                                OptBtn.BorderSizePixel = 0
+                                OptBtn.Font = Enum.Font.GothamBold
+                                OptBtn.Text = "  " .. tostring(opt)
+                                OptBtn.TextColor3 = Color3.fromRGB(205, 205, 215)
+                                OptBtn.TextSize = 11
+                                OptBtn.TextXAlignment = Enum.TextXAlignment.Left
+                                OptBtn.AutoButtonColor = false
+                                OptBtn.LayoutOrder = i
+                                OptBtn.ZIndex = 10
+                                OptBtn.Parent = ListHolder
+                                Instance.new("UICorner", OptBtn).CornerRadius = UDim.new(0, 4)
+
+                                OptBtn.MouseButton1Click:Connect(function()
+                                    dFunc:Set(opt)
+                                    dropOpen = false
+                                    TweenService:Create(Arrow, TweenInfo.new(0.15), { Rotation = -90 }):Play()
+                                    RefreshDropSize()
+                                end)
+
+                                optionButtons[opt] = OptBtn
+                            end
+
+                            RefreshDropSize()
+                            if newDefault ~= nil then
+                                dFunc:Set(newDefault)
+                            else
+                                dFunc:Set(dFunc.Value)
+                            end
+                        end
+
+                        HeaderBtn.MouseButton1Click:Connect(function()
+                            dropOpen = not dropOpen
+                            TweenService:Create(Arrow, TweenInfo.new(0.15), {
+                                Rotation = dropOpen and 0 or -90
+                            }):Play()
+                            RefreshDropSize()
+                        end)
+
+                        dFunc:Refresh(cfg.Options, cfg.Default)
+                        Elements[subKey] = dFunc
+                        BindSubChild(Box)
+                        return dFunc
+                    end
+
+                    function SubItems:AddButton(cfg)
+                        cfg = cfg or {}
+                        local Btn = Instance.new("TextButton")
+                        Btn.Name = "SubButton_" .. (cfg.Title or "Btn")
+                        Btn.Size = UDim2.new(1, 0, 0, 30)
+                        Btn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+                        Btn.BorderSizePixel = 0
+                        Btn.Text = ""
+                        Btn.AutoButtonColor = false
+                        Btn.ZIndex = 8
+                        Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
+
+                        local Lbl = Instance.new("TextLabel")
+                        Lbl.BackgroundTransparency = 1
+                        Lbl.Position = UDim2.new(0, 10, 0, 0)
+                        Lbl.Size = UDim2.new(1, -36, 1, 0)
+                        Lbl.Font = Enum.Font.GothamBold
+                        Lbl.Text = cfg.Title or "Button"
+                        Lbl.TextColor3 = Color3.fromRGB(225, 225, 235)
+                        Lbl.TextSize = 12
+                        Lbl.TextXAlignment = Enum.TextXAlignment.Left
+                        Lbl.ZIndex = 9
+                        Lbl.Parent = Btn
+
+                        local Icon = Instance.new("ImageLabel")
+                        Icon.BackgroundTransparency = 1
+                        Icon.AnchorPoint = Vector2.new(1, 0.5)
+                        Icon.Position = UDim2.new(1, -10, 0.5, 0)
+                        Icon.Size = UDim2.new(0, 14, 0, 14)
+                        Icon.Image = "rbxassetid://81380719613545"
+                        Icon.ImageColor3 = Color3.fromRGB(160, 160, 175)
+                        Icon.ZIndex = 9
+                        Icon.Parent = Btn
+
+                        Btn.MouseEnter:Connect(function()
+                            TweenService:Create(Btn, TweenInfo.new(0.1), { BackgroundColor3 = Color3.fromRGB(40, 40, 50) }):Play()
+                        end)
+                        Btn.MouseLeave:Connect(function()
+                            TweenService:Create(Btn, TweenInfo.new(0.1), { BackgroundColor3 = Color3.fromRGB(30, 30, 38) }):Play()
+                        end)
+                        Btn.MouseButton1Click:Connect(function()
+                            if cfg.Callback then cfg.Callback() end
+                        end)
+
+                        BindSubChild(Btn)
+                        return Btn
+                    end
+
+                    function SubItems:AddInput(cfg)
+                        cfg = cfg or {}
+                        cfg.Title = cfg.Title or "Input"
+                        cfg.Default = cfg.Default or ""
+                        cfg.Placeholder = cfg.Placeholder or "Type here..."
+                        cfg.ClearTextOnFocus = cfg.ClearTextOnFocus or false
+                        cfg.Numeric = cfg.Numeric or false
+                        cfg.Callback = cfg.Callback or function() end
+
+                        local subKey = "SubInput_" .. ToggleConfig.Title .. "_" .. cfg.Title
+                        if ConfigData[subKey] ~= nil then
+                            cfg.Default = ConfigData[subKey]
+                        end
+
+                        local iFunc = { Value = cfg.Default, Default = cfg.Default, Type = "Input" }
+
+                        local Box = Instance.new("Frame")
+                        Box.Name = "SubInput_" .. cfg.Title
+                        Box.Size = UDim2.new(1, 0, 0, 32)
+                        Box.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+                        Box.BorderSizePixel = 0
+                        Box.ZIndex = 8
+                        Instance.new("UICorner", Box).CornerRadius = UDim.new(0, 5)
+
+                        local TitleLbl = Instance.new("TextLabel")
+                        TitleLbl.BackgroundTransparency = 1
+                        TitleLbl.Position = UDim2.new(0, 10, 0, 0)
+                        TitleLbl.Size = UDim2.new(0.48, -10, 1, 0)
+                        TitleLbl.Font = Enum.Font.GothamBold
+                        TitleLbl.Text = cfg.Title
+                        TitleLbl.TextColor3 = Color3.fromRGB(220, 220, 230)
+                        TitleLbl.TextSize = 12
+                        TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+                        TitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+                        TitleLbl.ZIndex = 9
+                        TitleLbl.Parent = Box
+
+                        local InputFrame = Instance.new("Frame")
+                        InputFrame.AnchorPoint = Vector2.new(1, 0.5)
+                        InputFrame.Position = UDim2.new(1, -8, 0.5, 0)
+                        InputFrame.Size = UDim2.new(0.52, -4, 0, 22)
+                        InputFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+                        InputFrame.BorderSizePixel = 0
+                        InputFrame.ZIndex = 9
+                        InputFrame.Parent = Box
+                        Instance.new("UICorner", InputFrame).CornerRadius = UDim.new(0, 4)
+
+                        local InputStroke = Instance.new("UIStroke")
+                        InputStroke.Color = Color3.fromRGB(55, 55, 68)
+                        InputStroke.Thickness = 1
+                        InputStroke.Transparency = 0.4
+                        InputStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        InputStroke.Parent = InputFrame
+
+                        local TextBox = Instance.new("TextBox")
+                        TextBox.BackgroundTransparency = 1
+                        TextBox.Position = UDim2.new(0, 6, 0, 0)
+                        TextBox.Size = UDim2.new(1, -12, 1, 0)
+                        TextBox.Font = Enum.Font.GothamBold
+                        TextBox.Text = tostring(cfg.Default)
+                        TextBox.PlaceholderText = tostring(cfg.Placeholder)
+                        TextBox.PlaceholderColor3 = Color3.fromRGB(115, 115, 130)
+                        TextBox.TextColor3 = Color3.fromRGB(235, 235, 245)
+                        TextBox.TextSize = 11
+                        TextBox.TextXAlignment = Enum.TextXAlignment.Left
+                        TextBox.TextTruncate = Enum.TextTruncate.AtEnd
+                        TextBox.ClearTextOnFocus = cfg.ClearTextOnFocus
+                        TextBox.ZIndex = 10
+                        TextBox.Parent = InputFrame
+
+                        function iFunc:Set(val)
+                            val = tostring(val or "")
+                            if val == "" then
+                                iFunc.Value = ""
+                                ConfigData[subKey] = ""
+                                TextBox.Text = ""
+                                pcall(cfg.Callback, "")
+                                return
+                            end
+
+                            if cfg.Numeric then
+                                val = val:gsub(",", ".")
+                                local num = tonumber(val)
+                                val = num and tostring(num) or tostring(iFunc.Value)
+                            end
+                            iFunc.Value = val
+                            ConfigData[subKey] = val
+                            TextBox.Text = val
+                            pcall(cfg.Callback, val)
+                        end
+
+                        TextBox.Focused:Connect(function()
+                            TweenService:Create(InputStroke, TweenInfo.new(0.12), {
+                                Color = GuiConfig.Color,
+                                Transparency = 0
+                            }):Play()
+                        end)
+
+                        TextBox.FocusLost:Connect(function()
+                            TweenService:Create(InputStroke, TweenInfo.new(0.12), {
+                                Color = Color3.fromRGB(55, 55, 68),
+                                Transparency = 0.4
+                            }):Play()
+                            iFunc:Set(TextBox.Text)
+                        end)
+
+                        iFunc:Set(cfg.Default)
+                        Elements[subKey] = iFunc
+                        BindSubChild(Box)
+                        return iFunc
+                    end
+
+                    function SubItems:AddSlider(cfg)
+                        cfg = cfg or {}
+                        cfg.Title = cfg.Title or "Slider"
+                        cfg.Min = cfg.Min or 0
+                        cfg.Max = cfg.Max or 100
+                        cfg.Default = cfg.Default or 50
+                        cfg.Increment = cfg.Increment or 1
+                        cfg.Callback = cfg.Callback or function() end
+
+                        local subKey = "SubSlider_" .. ToggleConfig.Title .. "_" .. cfg.Title
+                        if ConfigData[subKey] ~= nil then cfg.Default = ConfigData[subKey] end
+
+                        local sFunc = { Value = cfg.Default, Default = cfg.Default, Type = "Slider" }
+
+                        local Box = Instance.new("Frame")
+                        Box.Name = "SubSlider_" .. cfg.Title
+                        Box.Size = UDim2.new(1, 0, 0, 46)
+                        Box.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+                        Box.BorderSizePixel = 0
+                        Box.ZIndex = 8
+                        Instance.new("UICorner", Box).CornerRadius = UDim.new(0, 5)
+
+                        local TitleLbl = Instance.new("TextLabel")
+                        TitleLbl.BackgroundTransparency = 1
+                        TitleLbl.Position = UDim2.new(0, 10, 0, 6)
+                        TitleLbl.Size = UDim2.new(1, -72, 0, 16)
+                        TitleLbl.Font = Enum.Font.GothamBold
+                        TitleLbl.Text = cfg.Title
+                        TitleLbl.TextColor3 = Color3.fromRGB(220, 220, 230)
+                        TitleLbl.TextSize = 12
+                        TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+                        TitleLbl.ZIndex = 9
+                        TitleLbl.Parent = Box
+
+                        local ValFrame = Instance.new("Frame")
+                        ValFrame.AnchorPoint = Vector2.new(1, 0)
+                        ValFrame.Position = UDim2.new(1, -10, 0, 4)
+                        ValFrame.Size = UDim2.new(0, 52, 0, 20)
+                        ValFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+                        ValFrame.BorderSizePixel = 0
+                        ValFrame.ZIndex = 9
+                        ValFrame.Parent = Box
+                        Instance.new("UICorner", ValFrame).CornerRadius = UDim.new(0, 4)
+
+                        local ValStroke = Instance.new("UIStroke")
+                        ValStroke.Color = Color3.fromRGB(55, 55, 68)
+                        ValStroke.Thickness = 1
+                        ValStroke.Transparency = 0.4
+                        ValStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        ValStroke.Parent = ValFrame
+
+                        local ValBox = Instance.new("TextBox")
+                        ValBox.BackgroundTransparency = 1
+                        ValBox.Size = UDim2.new(1, -6, 1, 0)
+                        ValBox.Position = UDim2.new(0, 3, 0, 0)
+                        ValBox.Font = Enum.Font.GothamBold
+                        ValBox.Text = tostring(cfg.Default)
+                        ValBox.TextColor3 = GuiConfig.Color
+                        ValBox.PlaceholderText = tostring(cfg.Default)
+                        ValBox.PlaceholderColor3 = Color3.fromRGB(110, 110, 125)
+                        ValBox.TextSize = 11
+                        ValBox.TextXAlignment = Enum.TextXAlignment.Center
+                        ValBox.ClearTextOnFocus = true
+                        ValBox.ZIndex = 10
+                        ValBox.Parent = ValFrame
+
+                        local Track = Instance.new("Frame")
+                        Track.BackgroundColor3 = Color3.fromRGB(48, 48, 60)
+                        Track.BorderSizePixel = 0
+                        Track.Position = UDim2.new(0, 10, 1, -12)
+                        Track.Size = UDim2.new(1, -20, 0, 4)
+                        Track.ZIndex = 9
+                        Track.Parent = Box
+                        Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
+
+                        local Fill = Instance.new("Frame")
+                        Fill.BackgroundColor3 = GuiConfig.Color
+                        Fill.BorderSizePixel = 0
+                        Fill.Size = UDim2.new(0, 0, 1, 0)
+                        Fill.ZIndex = 10
+                        Fill.Parent = Track
+                        Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+
+                        local Knob = Instance.new("Frame")
+                        Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+                        Knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                        Knob.BorderSizePixel = 0
+                        Knob.Size = UDim2.new(0, 10, 0, 10)
+                        Knob.Position = UDim2.new(0, 0, 0.5, 0)
+                        Knob.ZIndex = 11
+                        Knob.Parent = Track
+                        Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+
+                        local Hit = Instance.new("TextButton")
+                        Hit.BackgroundTransparency = 1
+                        Hit.Text = ""
+                        Hit.Position = UDim2.new(0, 10, 1, -20)
+                        Hit.Size = UDim2.new(1, -20, 0, 18)
+                        Hit.ZIndex = 12
+                        Hit.Parent = Box
+
+                        local function roundInc(num)
+                            local inc = cfg.Increment
+                            if not inc or inc == 0 then return num end
+                            return math.floor(num / inc + 0.5) * inc
+                        end
+
+                        function sFunc:Set(val)
+                            val = math.clamp(roundInc(val), cfg.Min, cfg.Max)
+                            if cfg.Increment < 1 then
+                                val = tonumber(string.format("%.2f", val))
+                            end
+                            sFunc.Value = val
+                            ConfigData[subKey] = val
+                            ValBox.Text = tostring(val)
+                            local ratio = (cfg.Max ~= cfg.Min) and ((val - cfg.Min) / (cfg.Max - cfg.Min)) or 0
+                            Fill.Size = UDim2.new(ratio, 0, 1, 0)
+                            Knob.Position = UDim2.new(ratio, 0, 0.5, 0)
+                            pcall(cfg.Callback, val)
+                        end
+
+                        ValBox.Focused:Connect(function()
+                            TweenService:Create(ValStroke, TweenInfo.new(0.12), {
+                                Color = GuiConfig.Color,
+                                Transparency = 0
+                            }):Play()
+                        end)
+
+                        ValBox.FocusLost:Connect(function()
+                            TweenService:Create(ValStroke, TweenInfo.new(0.12), {
+                                Color = Color3.fromRGB(55, 55, 68),
+                                Transparency = 0.4
+                            }):Play()
+
+                            local cleanText = tostring(ValBox.Text):gsub(",", ".")
+                            local parsed = tonumber(cleanText)
+                            if parsed then
+                                sFunc:Set(parsed)
+                            else
+                                ValBox.Text = tostring(sFunc.Value)
+                            end
+                        end)
+
+                        local drag = false
+                        Hit.InputBegan:Connect(function(inp)
+                            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                                drag = true
+                                local r = math.clamp((inp.Position.X - Track.AbsolutePosition.X) / math.max(Track.AbsoluteSize.X, 1), 0, 1)
+                                sFunc:Set(cfg.Min + (cfg.Max - cfg.Min) * r)
+                            end
+                        end)
+                        UserInputService.InputChanged:Connect(function(inp)
+                            if drag and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                                local r = math.clamp((inp.Position.X - Track.AbsolutePosition.X) / math.max(Track.AbsoluteSize.X, 1), 0, 1)
+                                sFunc:Set(cfg.Min + (cfg.Max - cfg.Min) * r)
+                            end
+                        end)
+                        UserInputService.InputEnded:Connect(function(inp)
+                            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                                drag = false
+                            end
+                        end)
+
+                        sFunc:Set(cfg.Default)
+                        Elements[subKey] = sFunc
+                        BindSubChild(Box)
+                        return sFunc
+                    end
+
+                    function SubItems:AddToggle(cfg)
+                        cfg = cfg or {}
+                        cfg.Title = cfg.Title or "Option"
+                        cfg.Default = cfg.Default or false
+                        cfg.Callback = cfg.Callback or function() end
+
+                        local subKey = "SubToggle_" .. ToggleConfig.Title .. "_" .. cfg.Title
+                        if ConfigData[subKey] ~= nil then cfg.Default = ConfigData[subKey] end
+
+                        local tFunc = { Value = cfg.Default, Default = cfg.Default, Type = "Toggle" }
+
+                        local Row = Instance.new("TextButton")
+                        Row.Name = "SubToggle_" .. cfg.Title
+                        Row.Size = UDim2.new(1, 0, 0, 30)
+                        Row.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+                        Row.BorderSizePixel = 0
+                        Row.Text = ""
+                        Row.AutoButtonColor = false
+                        Row.ZIndex = 8
+                        Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 5)
+
+                        local Lbl = Instance.new("TextLabel")
+                        Lbl.BackgroundTransparency = 1
+                        Lbl.Position = UDim2.new(0, 10, 0, 0)
+                        Lbl.Size = UDim2.new(1, -55, 1, 0)
+                        Lbl.Font = Enum.Font.GothamBold
+                        Lbl.Text = cfg.Title
+                        Lbl.TextColor3 = Color3.fromRGB(220, 220, 230)
+                        Lbl.TextSize = 12
+                        Lbl.TextXAlignment = Enum.TextXAlignment.Left
+                        Lbl.ZIndex = 9
+                        Lbl.Parent = Row
+
+                        local Pill = Instance.new("Frame")
+                        Pill.AnchorPoint = Vector2.new(1, 0.5)
+                        Pill.Position = UDim2.new(1, -10, 0.5, 0)
+                        Pill.Size = UDim2.new(0, 32, 0, 16)
+                        Pill.BackgroundColor3 = Color3.fromRGB(48, 48, 60)
+                        Pill.BorderSizePixel = 0
+                        Pill.ZIndex = 9
+                        Pill.Parent = Row
+                        Instance.new("UICorner", Pill).CornerRadius = UDim.new(1, 0)
+
+                        local Dot = Instance.new("Frame")
+                        Dot.Size = UDim2.new(0, 12, 0, 12)
+                        Dot.Position = UDim2.new(0, 2, 0.5, -6)
+                        Dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                        Dot.BorderSizePixel = 0
+                        Dot.ZIndex = 10
+                        Dot.Parent = Pill
+                        Instance.new("UICorner", Dot).CornerRadius = UDim.new(1, 0)
+
+                        function tFunc:Set(val)
+                            tFunc.Value = val
+                            ConfigData[subKey] = val
+                            TweenService:Create(Dot, TweenInfo.new(0.15), {
+                                Position = val and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+                            }):Play()
+                            TweenService:Create(Pill, TweenInfo.new(0.15), {
+                                BackgroundColor3 = val and GuiConfig.Color or Color3.fromRGB(48, 48, 60)
+                            }):Play()
+                            pcall(cfg.Callback, val)
+                        end
+
+                        Row.MouseButton1Click:Connect(function()
+                            tFunc:Set(not tFunc.Value)
+                        end)
+
+                        tFunc:Set(cfg.Default)
+                        Elements[subKey] = tFunc
+                        BindSubChild(Row)
+                        return tFunc
+                    end
+
+                    ToggleFunc.Sub = SubItems
+                end
+
+                --// TOGGLE FUNC SET
+                function ToggleFunc:Set(Value, IgnoreCheck, SkipCallback)
+                    if not IgnoreCheck and ToggleFunc.Value == Value then return end
+
+                    ToggleFunc.Value = Value
+                    ConfigData[configKey] = Value
+
+                    if Value then
+                        TweenService:Create(ToggleCircle, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            Position = UDim2.new(1, -18, 0.5, -8)
+                        }):Play()
+                        TweenService:Create(FeatureFrame2, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            BackgroundColor3 = GuiConfig.Color, BackgroundTransparency = 0
+                        }):Play()
+                        TweenService:Create(UIStroke8, TweenInfo.new(0.18), { Transparency = 1 }):Play()
+                    else
+                        TweenService:Create(ToggleCircle, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            Position = UDim2.new(0, 2, 0.5, -8)
+                        }):Play()
+                        TweenService:Create(FeatureFrame2, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                            BackgroundColor3 = Color3.fromRGB(45, 45, 55), BackgroundTransparency = 0
+                        }):Play()
+                        TweenService:Create(UIStroke8, TweenInfo.new(0.18), { Transparency = 0.5 }):Play()
+                    end
+
+                    if not SkipCallback then
+                        if not isInCallback then
+                            isInCallback = true
+                            task.spawn(function()
+                                pcall(ToggleConfig.Callback, Value)
+                                task.wait(0.05)
+                                isInCallback = false
+                            end)
+                        end
+                    end
+                end
+
+                -- Finalize
+                ToggleFunc:Set(ToggleFunc.Value, true, true)
+                if ToggleFunc.Value == true then
+                    task.defer(function()
+                        pcall(ToggleConfig.Callback, true)
+                    end)
+                end
+
+                CountItem = CountItem + 1
+                Elements[configKey] = ToggleFunc
+
+                if ToggleConfig.Colorpicker then
+                    ToggleFunc.Colorpicker = ColorpickerFunc
+                    return ToggleFunc, ColorpickerFunc
+                end
+
+                return ToggleFunc
+            end
