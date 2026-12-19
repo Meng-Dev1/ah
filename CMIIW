@@ -3367,7 +3367,7 @@ function Menghub:Window(GuiConfig)
                 UIListRight.FillDirection = Enum.FillDirection.Horizontal
                 UIListRight.HorizontalAlignment = Enum.HorizontalAlignment.Right
                 UIListRight.VerticalAlignment = Enum.VerticalAlignment.Center
-                UIListRight.Padding = UDim.new(0, isMobile and 8 or 6)
+                UIListRight.Padding = UDim.new(0, isMobile and 10 or 6)
 
                 --// SUB-MENU CONTAINER
                 local SubContainer = Instance.new("Frame")
@@ -3456,7 +3456,7 @@ function Menghub:Window(GuiConfig)
                     end
                 end
 
-                --// SUB-MENU BUTTON (Clean Pill + Wide Touch Hitbox, Anti Salah Pencet)
+                --// SUB-MENU BUTTON
                 if ToggleConfig.HasSubMenu then
                     local btnW = isMobile and 34 or 28
                     local btnH = isMobile and 26 or 22
@@ -3472,7 +3472,7 @@ function Menghub:Window(GuiConfig)
                     SubMenuBtn.LayoutOrder = 0
                     SubMenuBtn.ZIndex = 25
                     SubMenuBtn.Parent = RightSide
-                    Instance.new("UICorner", SubMenuBtn).CornerRadius = UDim.new(1, 0) -- Pill bulat bersih menyatu
+                    Instance.new("UICorner", SubMenuBtn).CornerRadius = UDim.new(1, 0)
 
                     local SubIcon = Instance.new("ImageLabel")
                     SubIcon.Name = "SubIcon"
@@ -3486,7 +3486,6 @@ function Menghub:Window(GuiConfig)
                     SubIcon.ZIndex = 26
                     SubIcon.Parent = SubMenuBtn
 
-                    -- Pemisah vertikal tipis biar jelas terpisah dari switch toggle
                     local SubSep = Instance.new("Frame")
                     SubSep.Name = "SubSep"
                     SubSep.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
@@ -3512,7 +3511,6 @@ function Menghub:Window(GuiConfig)
                         if ToggleConfig.Premium and not CheckIsPremium() then return end
                         isSubOpen = not isSubOpen
 
-                        -- Pastikan Section induk dalam keadaan terbuka
                         local parentSection = Toggle.Parent and Toggle.Parent.Parent
                         if parentSection and parentSection.Name == "Section" then
                             parentSection:SetAttribute("ForceOpen", true)
@@ -3652,61 +3650,207 @@ function Menghub:Window(GuiConfig)
                     end)
                 end
 
-                --// COLORPICKER LOGIC
+                --// COLORPICKER LOGIC (Versi Pertama: Mobile-friendly, Auto-Hide, Consistent Pos & Modern Style)
                 if ToggleConfig.Colorpicker then
+                    local GuiService = game:GetService("GuiService")
                     local cpColor = ToggleConfig.ColorDefault
                     local cpOpen = false
+                    local cpTween = nil
+
+                    local boxSize = isMobile and 24 or 20
+                    local colorTouchW = isMobile and 38 or 24
 
                     local ColorBox = Instance.new("TextButton")
                     ColorBox.Name = "ColorBox"
                     ColorBox.Text = ""
                     ColorBox.AutoButtonColor = false
-                    ColorBox.BackgroundColor3 = cpColor
-                    ColorBox.Size = UDim2.new(0, 20, 0, 20)
+                    ColorBox.BackgroundTransparency = 1
+                    ColorBox.Size = UDim2.new(0, colorTouchW, 1, 0) -- full tinggi baris biar gampang di-tap di mobile
                     ColorBox.LayoutOrder = 1
-                    ColorBox.ZIndex = 25
+                    ColorBox.ZIndex = 28
                     ColorBox.Parent = RightSide
-                    Instance.new("UICorner", ColorBox).CornerRadius = UDim.new(0, 4)
+
+                    local ColorSwatch = Instance.new("Frame")
+                    ColorSwatch.Name = "ColorSwatch"
+                    ColorSwatch.AnchorPoint = Vector2.new(0.5, 0.5)
+                    ColorSwatch.Position = UDim2.new(0.5, 0, 0.5, 0)
+                    ColorSwatch.Size = UDim2.new(0, boxSize, 0, boxSize)
+                    ColorSwatch.BackgroundColor3 = cpColor
+                    ColorSwatch.BorderSizePixel = 0
+                    ColorSwatch.ZIndex = 29
+                    ColorSwatch.Parent = ColorBox
+                    Instance.new("UICorner", ColorSwatch).CornerRadius = UDim.new(0, 6)
+
                     local cbStroke = Instance.new("UIStroke")
                     cbStroke.Color = Color3.fromRGB(255, 255, 255)
-                    cbStroke.Thickness = 1
-                    cbStroke.Transparency = 0.7
-                    cbStroke.Parent = ColorBox
+                    cbStroke.Thickness = 1.2
+                    cbStroke.Transparency = 0.65
+                    cbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    cbStroke.Parent = ColorSwatch
 
                     local cpScreenGui = Instance.new("ScreenGui")
-                    cpScreenGui.Name = "CPGui_" .. ToggleConfig.Title
+                    cpScreenGui.Name = "CPGui_" .. tostring(ToggleConfig.Title)
                     cpScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
                     cpScreenGui.ResetOnSpawn = false
                     cpScreenGui.DisplayOrder = 999
                     cpScreenGui.IgnoreGuiInset = true
                     cpScreenGui.Parent = CoreGui
 
+                    local CPBackdrop = Instance.new("TextButton")
+                    CPBackdrop.Name = "CPBackdrop"
+                    CPBackdrop.Text = ""
+                    CPBackdrop.AutoButtonColor = false
+                    CPBackdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+                    CPBackdrop.BackgroundTransparency = 0.6
+                    CPBackdrop.BorderSizePixel = 0
+                    CPBackdrop.Size = UDim2.new(1, 0, 1, 0)
+                    CPBackdrop.ZIndex = 199
+                    CPBackdrop.Visible = false
+                    CPBackdrop.Active = true
+                    CPBackdrop.Modal = true
+                    CPBackdrop.Parent = cpScreenGui
+
+                    local popW = isMobile and 216 or 204
+                    local popH = isMobile and 272 or 258
+                    local hueW = isMobile and 20 or 16
+                    local svSize = popW - 24 - hueW - 10
+                    local svH = isMobile and 138 or 132
+
                     local CPPopup = Instance.new("Frame")
                     CPPopup.Name = "CPPopup"
-                    CPPopup.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+                    CPPopup.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
                     CPPopup.BorderSizePixel = 0
-                    CPPopup.Size = UDim2.new(0, 180, 0, 215)
+                    CPPopup.Size = UDim2.new(0, popW, 0, popH)
                     CPPopup.ZIndex = 200
                     CPPopup.Visible = false
                     CPPopup.Active = true
                     CPPopup.ClipsDescendants = false
                     CPPopup.Parent = cpScreenGui
-                    Instance.new("UICorner", CPPopup).CornerRadius = UDim.new(0, 8)
+                    Instance.new("UICorner", CPPopup).CornerRadius = UDim.new(0, 10)
+
                     local cpPopStroke = Instance.new("UIStroke")
-                    cpPopStroke.Color = Color3.fromRGB(255, 255, 255)
+                    cpPopStroke.Color = Color3.fromRGB(56, 56, 70)
                     cpPopStroke.Thickness = 1
-                    cpPopStroke.Transparency = 0.75
+                    cpPopStroke.Transparency = 0.1
+                    cpPopStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                     cpPopStroke.Parent = CPPopup
 
+                    local cpShadow = Instance.new("ImageLabel")
+                    cpShadow.Name = "Shadow"
+                    cpShadow.BackgroundTransparency = 1
+                    cpShadow.Image = "rbxassetid://6015897843"
+                    cpShadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+                    cpShadow.ImageTransparency = 0.45
+                    cpShadow.ScaleType = Enum.ScaleType.Slice
+                    cpShadow.SliceCenter = Rect.new(49, 49, 450, 450)
+                    cpShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+                    cpShadow.Position = UDim2.new(0.5, 0, 0.5, 4)
+                    cpShadow.Size = UDim2.new(1, 28, 1, 28)
+                    cpShadow.ZIndex = 199
+                    cpShadow.Parent = CPPopup
+
+                    -- Header
+                    local CPHeader = Instance.new("Frame")
+                    CPHeader.BackgroundTransparency = 1
+                    CPHeader.Position = UDim2.new(0, 12, 0, 6)
+                    CPHeader.Size = UDim2.new(1, -24, 0, 22)
+                    CPHeader.ZIndex = 201
+                    CPHeader.Parent = CPPopup
+
+                    local CPTitle = Instance.new("TextLabel")
+                    CPTitle.BackgroundTransparency = 1
+                    CPTitle.Font = Enum.Font.GothamBold
+                    CPTitle.Text = "Color Picker"
+                    CPTitle.TextColor3 = Color3.fromRGB(235, 235, 245)
+                    CPTitle.TextSize = 12
+                    CPTitle.TextXAlignment = Enum.TextXAlignment.Left
+                    CPTitle.Size = UDim2.new(1, -28, 1, 0)
+                    CPTitle.ZIndex = 202
+                    CPTitle.Parent = CPHeader
+
+                    local CPCloseBtn = Instance.new("TextButton")
+                    CPCloseBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+                    CPCloseBtn.BorderSizePixel = 0
+                    CPCloseBtn.AutoButtonColor = false
+                    CPCloseBtn.AnchorPoint = Vector2.new(1, 0.5)
+                    CPCloseBtn.Position = UDim2.new(1, 0, 0.5, 0)
+                    CPCloseBtn.Size = UDim2.new(0, isMobile and 24 or 20, 0, isMobile and 24 or 20)
+                    CPCloseBtn.Font = Enum.Font.GothamBold
+                    CPCloseBtn.Text = "X"
+                    CPCloseBtn.TextSize = 10
+                    CPCloseBtn.TextColor3 = Color3.fromRGB(185, 185, 200)
+                    CPCloseBtn.ZIndex = 202
+                    CPCloseBtn.Parent = CPHeader
+                    Instance.new("UICorner", CPCloseBtn).CornerRadius = UDim.new(0, 5)
+
+                    local topY = 34
+
+                    -- SV Picker
+                    local SVPicker = Instance.new("Frame")
+                    SVPicker.Name = "SVPicker"
+                    SVPicker.BackgroundColor3 = Color3.fromHSV(0, 1, 1)
+                    SVPicker.BorderSizePixel = 0
+                    SVPicker.Position = UDim2.new(0, 12, 0, topY)
+                    SVPicker.Size = UDim2.new(0, svSize, 0, svH)
+                    SVPicker.ZIndex = 201
+                    SVPicker.Active = true
+                    SVPicker.Parent = CPPopup
+                    Instance.new("UICorner", SVPicker).CornerRadius = UDim.new(0, 6)
+
+                    local SVSatLayer = Instance.new("Frame")
+                    SVSatLayer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    SVSatLayer.BorderSizePixel = 0
+                    SVSatLayer.Size = UDim2.new(1, 0, 1, 0)
+                    SVSatLayer.ZIndex = 202
+                    SVSatLayer.Parent = SVPicker
+                    Instance.new("UICorner", SVSatLayer).CornerRadius = UDim.new(0, 6)
+                    local satGrad = Instance.new("UIGradient")
+                    satGrad.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 0),
+                        NumberSequenceKeypoint.new(1, 1),
+                    })
+                    satGrad.Parent = SVSatLayer
+
+                    local SVValLayer = Instance.new("Frame")
+                    SVValLayer.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+                    SVValLayer.BorderSizePixel = 0
+                    SVValLayer.Size = UDim2.new(1, 0, 1, 0)
+                    SVValLayer.ZIndex = 203
+                    SVValLayer.Parent = SVPicker
+                    Instance.new("UICorner", SVValLayer).CornerRadius = UDim.new(0, 6)
+                    local valGrad = Instance.new("UIGradient")
+                    valGrad.Rotation = 90
+                    valGrad.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(1, 0),
+                    })
+                    valGrad.Parent = SVValLayer
+
+                    local SVCursor = Instance.new("Frame")
+                    SVCursor.Name = "SVCursor"
+                    SVCursor.BackgroundTransparency = 1
+                    SVCursor.BorderSizePixel = 0
+                    SVCursor.Size = UDim2.new(0, 12, 0, 12)
+                    SVCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+                    SVCursor.Position = UDim2.new(1, 0, 0, 0)
+                    SVCursor.ZIndex = 205
+                    SVCursor.Parent = SVPicker
+                    Instance.new("UICorner", SVCursor).CornerRadius = UDim.new(1, 0)
+                    local svCursorStroke = Instance.new("UIStroke")
+                    svCursorStroke.Color = Color3.fromRGB(255, 255, 255)
+                    svCursorStroke.Thickness = 2
+                    svCursorStroke.Parent = SVCursor
+
+                    -- Hue Bar
                     local HueBar = Instance.new("Frame")
                     HueBar.Name = "HueBar"
                     HueBar.BorderSizePixel = 0
-                    HueBar.Position = UDim2.new(0, 155, 0, 10)
-                    HueBar.Size = UDim2.new(0, 14, 0, 140)
+                    HueBar.Position = UDim2.new(0, 12 + svSize + 10, 0, topY)
+                    HueBar.Size = UDim2.new(0, hueW, 0, svH)
                     HueBar.ZIndex = 201
                     HueBar.Active = true
                     HueBar.Parent = CPPopup
-                    Instance.new("UICorner", HueBar).CornerRadius = UDim.new(0, 4)
+                    Instance.new("UICorner", HueBar).CornerRadius = UDim.new(1, 0)
                     local hueGrad = Instance.new("UIGradient")
                     hueGrad.Rotation = 90
                     hueGrad.Color = ColorSequence.new({
@@ -3724,131 +3868,137 @@ function Menghub:Window(GuiConfig)
                     HueCursor.Name = "HueCursor"
                     HueCursor.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
                     HueCursor.BorderSizePixel = 0
-                    HueCursor.Size = UDim2.new(1, 4, 0, 3)
-                    HueCursor.Position = UDim2.new(0, -2, 0, 0)
+                    HueCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+                    HueCursor.Size = UDim2.new(1, 6, 0, 6)
+                    HueCursor.Position = UDim2.new(0.5, 0, 0, 0)
                     HueCursor.ZIndex = 202
                     HueCursor.Parent = HueBar
-                    Instance.new("UICorner", HueCursor).CornerRadius = UDim.new(0, 2)
+                    Instance.new("UICorner", HueCursor).CornerRadius = UDim.new(1, 0)
+                    local hcStroke = Instance.new("UIStroke")
+                    hcStroke.Color = Color3.fromRGB(20, 20, 26)
+                    hcStroke.Thickness = 1
+                    hcStroke.Parent = HueCursor
 
-                    local SVPicker = Instance.new("Frame")
-                    SVPicker.Name = "SVPicker"
-                    SVPicker.BackgroundColor3 = Color3.fromHSV(0, 1, 1)
-                    SVPicker.BorderSizePixel = 0
-                    SVPicker.Position = UDim2.new(0, 10, 0, 10)
-                    SVPicker.Size = UDim2.new(0, 135, 0, 140)
-                    SVPicker.ZIndex = 201
-                    SVPicker.Active = true
-                    SVPicker.Parent = CPPopup
-                    Instance.new("UICorner", SVPicker).CornerRadius = UDim.new(0, 4)
-
-                    local SVSatLayer = Instance.new("Frame")
-                    SVSatLayer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-                    SVSatLayer.BorderSizePixel = 0
-                    SVSatLayer.Size = UDim2.new(1, 0, 1, 0)
-                    SVSatLayer.ZIndex = 202
-                    SVSatLayer.Parent = SVPicker
-                    Instance.new("UICorner", SVSatLayer).CornerRadius = UDim.new(0, 4)
-                    local satGrad = Instance.new("UIGradient")
-                    satGrad.Color = ColorSequence.new({
-                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
-                    })
-                    satGrad.Transparency = NumberSequence.new({
-                        NumberSequenceKeypoint.new(0, 0),
-                        NumberSequenceKeypoint.new(1, 1),
-                    })
-                    satGrad.Parent = SVSatLayer
-
-                    local SVValLayer = Instance.new("Frame")
-                    SVValLayer.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-                    SVValLayer.BorderSizePixel = 0
-                    SVValLayer.Size = UDim2.new(1, 0, 1, 0)
-                    SVValLayer.ZIndex = 203
-                    SVValLayer.Parent = SVPicker
-                    Instance.new("UICorner", SVValLayer).CornerRadius = UDim.new(0, 4)
-                    local valGrad = Instance.new("UIGradient")
-                    valGrad.Rotation = 90
-                    valGrad.Color = ColorSequence.new({
-                        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
-                        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
-                    })
-                    valGrad.Transparency = NumberSequence.new({
-                        NumberSequenceKeypoint.new(0, 1),
-                        NumberSequenceKeypoint.new(1, 0),
-                    })
-                    valGrad.Parent = SVValLayer
-
-                    local SVCursor = Instance.new("Frame")
-                    SVCursor.Name = "SVCursor"
-                    SVCursor.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-                    SVCursor.BorderSizePixel = 0
-                    SVCursor.Size = UDim2.new(0, 10, 0, 10)
-                    SVCursor.AnchorPoint = Vector2.new(0.5, 0.5)
-                    SVCursor.Position = UDim2.new(1, 0, 0, 0)
-                    SVCursor.ZIndex = 204
-                    SVCursor.Parent = SVPicker
-                    Instance.new("UICorner", SVCursor).CornerRadius = UDim.new(1, 0)
-                    local svCursorStroke = Instance.new("UIStroke")
-                    svCursorStroke.Color = Color3.fromRGB(255, 255, 255)
-                    svCursorStroke.Thickness = 1.5
-                    svCursorStroke.Parent = SVCursor
-
+                    -- Preview + Editable Hex
+                    local infoY = topY + svH + 10
                     local ColorPreview = Instance.new("Frame")
                     ColorPreview.BackgroundColor3 = cpColor
                     ColorPreview.BorderSizePixel = 0
-                    ColorPreview.Position = UDim2.new(0, 10, 0, 158)
-                    ColorPreview.Size = UDim2.new(0, 40, 0, 22)
+                    ColorPreview.Position = UDim2.new(0, 12, 0, infoY)
+                    ColorPreview.Size = UDim2.new(0, 32, 0, 24)
                     ColorPreview.ZIndex = 201
                     ColorPreview.Parent = CPPopup
-                    Instance.new("UICorner", ColorPreview).CornerRadius = UDim.new(0, 4)
+                    Instance.new("UICorner", ColorPreview).CornerRadius = UDim.new(0, 6)
+                    local prevStroke = Instance.new("UIStroke")
+                    prevStroke.Color = Color3.fromRGB(255, 255, 255)
+                    prevStroke.Thickness = 1
+                    prevStroke.Transparency = 0.8
+                    prevStroke.Parent = ColorPreview
 
-                    local HexLabel = Instance.new("TextLabel")
-                    HexLabel.Font = Enum.Font.GothamBold
-                    HexLabel.TextSize = 11
-                    HexLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
-                    HexLabel.BackgroundTransparency = 1
-                    HexLabel.Position = UDim2.new(0, 56, 0, 158)
-                    HexLabel.Size = UDim2.new(0, 110, 0, 22)
-                    HexLabel.ZIndex = 201
-                    HexLabel.TextXAlignment = Enum.TextXAlignment.Left
-                    HexLabel.Parent = CPPopup
+                    local HexFrame = Instance.new("Frame")
+                    HexFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+                    HexFrame.BorderSizePixel = 0
+                    HexFrame.Position = UDim2.new(0, 50, 0, infoY)
+                    HexFrame.Size = UDim2.new(1, -62, 0, 24)
+                    HexFrame.ZIndex = 201
+                    HexFrame.Parent = CPPopup
+                    Instance.new("UICorner", HexFrame).CornerRadius = UDim.new(0, 6)
+                    local hexStroke = Instance.new("UIStroke")
+                    hexStroke.Color = Color3.fromRGB(52, 52, 66)
+                    hexStroke.Thickness = 1
+                    hexStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    hexStroke.Parent = HexFrame
 
-                    local function MakeChannelInput(label, xOffset, defaultVal)
+                    local HexBox = Instance.new("TextBox")
+                    HexBox.Font = Enum.Font.GothamBold
+                    HexBox.TextSize = 11
+                    HexBox.TextColor3 = Color3.fromRGB(235, 235, 245)
+                    HexBox.BackgroundTransparency = 1
+                    HexBox.Text = "#FFFFFF"
+                    HexBox.TextXAlignment = Enum.TextXAlignment.Center
+                    HexBox.ClearTextOnFocus = false
+                    HexBox.Size = UDim2.new(1, -10, 1, 0)
+                    HexBox.Position = UDim2.new(0, 5, 0, 0)
+                    HexBox.ZIndex = 202
+                    HexBox.Parent = HexFrame
+
+                    -- RGB Row
+                    local rgbY = infoY + 30
+                    local rgbW = math.floor((popW - 24 - 12) / 3)
+                    local function MakeChannelInput(label, idx)
                         local f = Instance.new("Frame")
-                        f.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+                        f.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
                         f.BorderSizePixel = 0
-                        f.Position = UDim2.new(0, xOffset, 0, 186)
-                        f.Size = UDim2.new(0, 50, 0, 20)
+                        f.Position = UDim2.new(0, 12 + idx * (rgbW + 6), 0, rgbY)
+                        f.Size = UDim2.new(0, rgbW, 0, 24)
                         f.ZIndex = 201
                         f.Parent = CPPopup
-                        Instance.new("UICorner", f).CornerRadius = UDim.new(0, 4)
+                        Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+                        local st = Instance.new("UIStroke")
+                        st.Color = Color3.fromRGB(52, 52, 66)
+                        st.Thickness = 1
+                        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        st.Parent = f
+
                         local lbl = Instance.new("TextLabel")
                         lbl.Text = label
                         lbl.Font = Enum.Font.GothamBold
-                        lbl.TextSize = 9
-                        lbl.TextColor3 = Color3.fromRGB(150, 150, 150)
+                        lbl.TextSize = 10
+                        lbl.TextColor3 = GuiConfig.Color
                         lbl.BackgroundTransparency = 1
                         lbl.Size = UDim2.new(0, 14, 1, 0)
-                        lbl.Position = UDim2.new(0, 3, 0, 0)
+                        lbl.Position = UDim2.new(0, 5, 0, 0)
                         lbl.ZIndex = 202
                         lbl.Parent = f
+
                         local tb = Instance.new("TextBox")
                         tb.Font = Enum.Font.GothamBold
-                        tb.TextSize = 10
-                        tb.TextColor3 = Color3.fromRGB(230, 230, 230)
+                        tb.TextSize = 11
+                        tb.TextColor3 = Color3.fromRGB(235, 235, 245)
                         tb.BackgroundTransparency = 1
-                        tb.Text = tostring(defaultVal)
-                        tb.Size = UDim2.new(1, -18, 1, 0)
-                        tb.Position = UDim2.new(0, 16, 0, 0)
+                        tb.Text = "255"
+                        tb.Size = UDim2.new(1, -22, 1, 0)
+                        tb.Position = UDim2.new(0, 19, 0, 0)
                         tb.ClearTextOnFocus = false
                         tb.ZIndex = 202
                         tb.Parent = f
+
+                        tb.Focused:Connect(function()
+                            TweenService:Create(st, TweenInfo.new(0.12), { Color = GuiConfig.Color }):Play()
+                        end)
+                        tb.FocusLost:Connect(function()
+                            TweenService:Create(st, TweenInfo.new(0.12), { Color = Color3.fromRGB(52, 52, 66) }):Play()
+                        end)
                         return tb
                     end
 
-                    local rBox = MakeChannelInput("R", 10, 255)
-                    local gBox = MakeChannelInput("G", 65, 255)
-                    local bBox = MakeChannelInput("B", 120, 255)
+                    local rBox = MakeChannelInput("R", 0)
+                    local gBox = MakeChannelInput("G", 1)
+                    local bBox = MakeChannelInput("B", 2)
+
+                    -- Quick Preset Swatches
+                    local swY = rgbY + 32
+                    local presets = {
+                        Color3.fromRGB(255, 255, 255),
+                        GuiConfig.Color,
+                        Color3.fromRGB(255, 85, 95),
+                        Color3.fromRGB(255, 184, 77),
+                        Color3.fromRGB(95, 230, 140),
+                        Color3.fromRGB(80, 190, 255),
+                    }
+                    local swRow = Instance.new("Frame")
+                    swRow.BackgroundTransparency = 1
+                    swRow.Position = UDim2.new(0, 12, 0, swY)
+                    swRow.Size = UDim2.new(1, -24, 0, 18)
+                    swRow.ZIndex = 201
+                    swRow.Parent = CPPopup
+
+                    local swLayout = Instance.new("UIListLayout")
+                    swLayout.FillDirection = Enum.FillDirection.Horizontal
+                    swLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+                    swLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+                    swLayout.Padding = UDim.new(0, 8)
+                    swLayout.Parent = swRow
 
                     local currentH, currentS, currentV = Color3.toHSV(cpColor)
 
@@ -3861,9 +4011,9 @@ function Menghub:Window(GuiConfig)
 
                     local function ApplyColor(col)
                         cpColor = col
-                        ColorBox.BackgroundColor3 = col
+                        ColorSwatch.BackgroundColor3 = col
                         ColorPreview.BackgroundColor3 = col
-                        HexLabel.Text = ColorToHex(col) .. "  " .. math.floor(col.R*255+0.5) .. ", " .. math.floor(col.G*255+0.5) .. ", " .. math.floor(col.B*255+0.5)
+                        HexBox.Text = ColorToHex(col)
                         rBox.Text = tostring(math.floor(col.R * 255 + 0.5))
                         gBox.Text = tostring(math.floor(col.G * 255 + 0.5))
                         bBox.Text = tostring(math.floor(col.B * 255 + 0.5))
@@ -3876,49 +4026,94 @@ function Menghub:Window(GuiConfig)
                         local col = Color3.fromHSV(currentH, currentS, currentV)
                         SVPicker.BackgroundColor3 = Color3.fromHSV(currentH, 1, 1)
                         SVCursor.Position = UDim2.new(currentS, 0, 1 - currentV, 0)
-                        HueCursor.Position = UDim2.new(0, -2, currentH, -1.5)
+                        HueCursor.Position = UDim2.new(0.5, 0, currentH, 0)
                         ApplyColor(col)
+                    end
+
+                    for _, pCol in ipairs(presets) do
+                        local dot = Instance.new("TextButton")
+                        dot.Text = ""
+                        dot.AutoButtonColor = false
+                        dot.BackgroundColor3 = pCol
+                        dot.Size = UDim2.new(0, isMobile and 20 or 16, 0, isMobile and 20 or 16)
+                        dot.BorderSizePixel = 0
+                        dot.ZIndex = 202
+                        dot.Parent = swRow
+                        Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+                        local ds = Instance.new("UIStroke")
+                        ds.Color = Color3.fromRGB(255, 255, 255)
+                        ds.Thickness = 1
+                        ds.Transparency = 0.75
+                        ds.Parent = dot
+                        dot.Activated:Connect(function()
+                            currentH, currentS, currentV = Color3.toHSV(pCol)
+                            UpdateFromHSV()
+                        end)
                     end
 
                     UpdateFromHSV()
 
                     local function UpdatePopupPosition()
-                        local abs = ColorBox.AbsolutePosition
-                        local absSize = ColorBox.AbsoluteSize
-                        local popW, popH = 180, 215
                         local vp = workspace.CurrentCamera.ViewportSize
+                        if isMobile then
+                            local cx = math.floor((vp.X - popW) * 0.5)
+                            local cy = math.floor((vp.Y - popH) * 0.5)
+                            CPPopup.Position = UDim2.new(0, math.max(8, cx), 0, math.max(8, cy))
+                            return
+                        end
+
+                        local inset = GuiService:GetGuiInset()
+                        local abs = ColorBox.AbsolutePosition + inset
+                        local absSize = ColorBox.AbsoluteSize
 
                         local px = abs.X + absSize.X - popW
-                        local py = abs.Y + absSize.Y + 6
+                        local py = abs.Y + absSize.Y + 8
 
-                        if py + popH > vp.Y - 8 then py = abs.Y - popH - 6 end
-                        if py < 8 then py = math.max(8, (vp.Y - popH) / 2) end
-                        if px < 8 then px = 8 elseif px + popW > vp.X - 8 then px = vp.X - popW - 8 end
-
-                        py = math.clamp(py, 8, vp.Y - popH - 8)
-                        CPPopup.Position = UDim2.new(0, px, 0, py)
+                        if py + popH > vp.Y - 10 then
+                            py = abs.Y - popH - 8
+                        end
+                        px = math.clamp(px, 10, vp.X - popW - 10)
+                        py = math.clamp(py, 10, vp.Y - popH - 10)
+                        CPPopup.Position = UDim2.new(0, math.floor(px), 0, math.floor(py))
                     end
 
                     local svDragging, hueDragging = false, false
+                    local function UpdateSV(pos)
+                        currentS = math.clamp((pos.X - SVPicker.AbsolutePosition.X) / math.max(SVPicker.AbsoluteSize.X, 1), 0, 1)
+                        currentV = math.clamp(1 - ((pos.Y - SVPicker.AbsolutePosition.Y) / math.max(SVPicker.AbsoluteSize.Y, 1)), 0, 1)
+                        UpdateFromHSV()
+                    end
+                    local function UpdateHue(pos)
+                        currentH = math.clamp((pos.Y - HueBar.AbsolutePosition.Y) / math.max(HueBar.AbsoluteSize.Y, 1), 0, 1)
+                        UpdateFromHSV()
+                    end
+
                     SVPicker.InputBegan:Connect(function(inp)
-                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then svDragging = true end
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            svDragging = true
+                            UpdateSV(inp.Position)
+                        end
                     end)
                     HueBar.InputBegan:Connect(function(inp)
-                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then hueDragging = true end
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            hueDragging = true
+                            UpdateHue(inp.Position)
+                        end
                     end)
-                    UserInputService.InputEnded:Connect(function(inp)
-                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then svDragging = false; hueDragging = false end
+
+                    local inputEndConn = UserInputService.InputEnded:Connect(function(inp)
+                        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                            svDragging = false
+                            hueDragging = false
+                        end
                     end)
-                    UserInputService.InputChanged:Connect(function(inp)
+                    local inputChangeConn = UserInputService.InputChanged:Connect(function(inp)
                         if not (svDragging or hueDragging) then return end
                         if inp.UserInputType ~= Enum.UserInputType.MouseMovement and inp.UserInputType ~= Enum.UserInputType.Touch then return end
                         if svDragging then
-                            currentS = math.clamp((inp.Position.X - SVPicker.AbsolutePosition.X) / SVPicker.AbsoluteSize.X, 0, 1)
-                            currentV = math.clamp(1 - ((inp.Position.Y - SVPicker.AbsolutePosition.Y) / SVPicker.AbsoluteSize.Y), 0, 1)
-                            UpdateFromHSV()
+                            UpdateSV(inp.Position)
                         elseif hueDragging then
-                            currentH = math.clamp((inp.Position.Y - HueBar.AbsolutePosition.Y) / HueBar.AbsoluteSize.Y, 0, 1)
-                            UpdateFromHSV()
+                            UpdateHue(inp.Position)
                         end
                     end)
 
@@ -3935,31 +4130,67 @@ function Menghub:Window(GuiConfig)
                     gBox.FocusLost:Connect(OnRGBInput)
                     bBox.FocusLost:Connect(OnRGBInput)
 
-                    local CPBackdrop = Instance.new("TextButton")
-                    CPBackdrop.Name = "CPBackdrop"
-                    CPBackdrop.Text = ""
-                    CPBackdrop.AutoButtonColor = false
-                    CPBackdrop.BackgroundTransparency = 1
-                    CPBackdrop.Size = UDim2.new(1, 0, 1, 0)
-                    CPBackdrop.ZIndex = 199
-                    CPBackdrop.Visible = false
-                    CPBackdrop.Active = true
-                    CPBackdrop.Modal = true
-                    CPBackdrop.Parent = cpScreenGui
+                    HexBox.Focused:Connect(function()
+                        TweenService:Create(hexStroke, TweenInfo.new(0.12), { Color = GuiConfig.Color }):Play()
+                    end)
+                    HexBox.FocusLost:Connect(function()
+                        TweenService:Create(hexStroke, TweenInfo.new(0.12), { Color = Color3.fromRGB(52, 52, 66) }):Play()
+                        local clean = HexBox.Text:gsub("#", ""):gsub("%s+", "")
+                        if #clean == 6 then
+                            local r = tonumber(clean:sub(1, 2), 16)
+                            local g = tonumber(clean:sub(3, 4), 16)
+                            local b = tonumber(clean:sub(5, 6), 16)
+                            if r and g and b then
+                                currentH, currentS, currentV = Color3.toHSV(Color3.fromRGB(r, g, b))
+                                UpdateFromHSV()
+                                return
+                            end
+                        end
+                        HexBox.Text = ColorToHex(cpColor)
+                    end)
 
                     local function SetPopupOpen(open)
                         cpOpen = open
-                        if open then UpdatePopupPosition() end
-                        CPPopup.Visible = open
-                        CPBackdrop.Visible = open
+                        svDragging = false
+                        hueDragging = false
+                        if cpTween then cpTween:Cancel() end
+                        if open then
+                            UpdatePopupPosition()
+                            local targetPos = CPPopup.Position
+                            CPBackdrop.Visible = true
+                            CPPopup.Visible = true
+                            CPPopup.Position = targetPos + UDim2.new(0, 0, 0, 8)
+                            cpTween = TweenService:Create(CPPopup, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                                Position = targetPos
+                            })
+                            cpTween:Play()
+                        else
+                            CPPopup.Visible = false
+                            CPBackdrop.Visible = false
+                        end
                     end
 
-                    CPBackdrop.MouseButton1Click:Connect(function()
+                    CPBackdrop.Activated:Connect(function()
                         if svDragging or hueDragging then return end
                         SetPopupOpen(false)
                     end)
-                    ColorBox.MouseButton1Click:Connect(function()
+                    CPCloseBtn.Activated:Connect(function()
+                        SetPopupOpen(false)
+                    end)
+                    ColorBox.Activated:Connect(function()
                         SetPopupOpen(not cpOpen)
+                    end)
+
+                    local hideConn = DropShadowHolder:GetPropertyChangedSignal("Visible"):Connect(function()
+                        if not DropShadowHolder.Visible and cpOpen then
+                            SetPopupOpen(false)
+                        end
+                    end)
+
+                    cpScreenGui.Destroying:Connect(function()
+                        if inputEndConn then inputEndConn:Disconnect() end
+                        if inputChangeConn then inputChangeConn:Disconnect() end
+                        if hideConn then hideConn:Disconnect() end
                     end)
 
                     function ColorpickerFunc:Set(col)
@@ -3998,6 +4229,10 @@ function Menghub:Window(GuiConfig)
 
                 --// TEXT LABELS
                 local titleReserve = ToggleConfig.HasSubMenu and -195 or -160
+                if ToggleConfig.Colorpicker then
+                    titleReserve = titleReserve - (isMobile and 30 or 16)
+                end
+
                 ToggleTitle.Name = "ToggleTitle"
                 ToggleTitle.Font = Enum.Font.GothamBold
                 ToggleTitle.Text = ToggleConfig.Title
@@ -4038,15 +4273,26 @@ function Menghub:Window(GuiConfig)
                 ToggleContent:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateHeight)
                 UpdateHeight()
 
-                --// MAIN BUTTON OVERLAY (berhenti sebelum RightSide agar area SubMenu & Toggle tidak tabrakan)
-                local rightReserve = ToggleConfig.HasSubMenu and (isMobile and 92 or 84) or 56
+                --// MAIN BUTTON OVERLAY (dinamis biar tidak nabrak ColorBox, SubMenu, Keybind, & Switch)
+                local padGap = isMobile and 10 or 6
+                local rightReserve = 10 + 36
+                if ToggleConfig.HasSubMenu then
+                    rightReserve = rightReserve + (isMobile and 34 or 28) + 1 + (padGap * 2)
+                end
+                if ToggleConfig.Colorpicker then
+                    rightReserve = rightReserve + (isMobile and 38 or 24) + padGap
+                end
+                if ToggleConfig.Keybind and not isMobile then
+                    rightReserve = rightReserve + 70 + padGap
+                end
+                rightReserve = rightReserve + 8
+
                 ToggleButton.BackgroundTransparency = 1
                 ToggleButton.Size = UDim2.new(1, -rightReserve, 1, 0)
                 ToggleButton.ZIndex = 5
                 ToggleButton.Text = ""
                 ToggleButton.Parent = HeaderRow
 
-                -- Tombol khusus klik langsung di switch toggle (biar area antara SubMenuBtn dan Switch tidak salah pencet)
                 local SwitchClickBtn = Instance.new("TextButton")
                 SwitchClickBtn.Name = "SwitchClickBtn"
                 SwitchClickBtn.BackgroundTransparency = 1
@@ -4262,7 +4508,7 @@ function Menghub:Window(GuiConfig)
                         BindSubChild(Box)
                         return dFunc
                     end
-                    
+
                     function SubItems:AddButton(cfg)
                         cfg = cfg or {}
                         local Btn = Instance.new("TextButton")
@@ -4422,7 +4668,7 @@ function Menghub:Window(GuiConfig)
                         BindSubChild(Box)
                         return iFunc
                     end
-                    
+
                     function SubItems:AddSlider(cfg)
                         cfg = cfg or {}
                         cfg.Title = cfg.Title or "Slider"
@@ -4457,7 +4703,6 @@ function Menghub:Window(GuiConfig)
                         TitleLbl.ZIndex = 9
                         TitleLbl.Parent = Box
 
-                        --// Kotak Input Angka (bisa diklik & diketik langsung)
                         local ValFrame = Instance.new("Frame")
                         ValFrame.AnchorPoint = Vector2.new(1, 0)
                         ValFrame.Position = UDim2.new(1, -10, 0, 4)
@@ -4545,7 +4790,6 @@ function Menghub:Window(GuiConfig)
                             pcall(cfg.Callback, val)
                         end
 
-                        --// Highlight border kotak input saat diklik/diketik
                         ValBox.Focused:Connect(function()
                             TweenService:Create(ValStroke, TweenInfo.new(0.12), {
                                 Color = GuiConfig.Color,
